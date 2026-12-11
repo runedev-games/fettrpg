@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FE TTRPG Growths</title>
+  <style>
+    :root { color-scheme: light dark; --line: #8886; --die1: #6b8cff; --die2: #3b4fd6; --gain: #1f9d55; }
+    body { font-family: system-ui, sans-serif; margin: 1.5rem; max-width: 1000px; }
+    textarea { width: 100%; height: 5rem; font-family: monospace; box-sizing: border-box; }
+    button { cursor: pointer; padding: .4rem .9rem; margin: .25rem 0; }
+    #msg { min-height: 1.4rem; margin: .3rem 0 1rem; }
+    .unit { border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; margin-bottom: 1rem; }
+    .head { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+    .head h2 { margin: 0; font-size: 1.2rem; }
+    .row { display: flex; gap: .5rem; margin-top: .8rem; overflow-x: auto; padding-bottom: .3rem; }
+    .stat { width: 62px; flex: 0 0 62px; text-align: center; }
+    .label { font-weight: 700; font-size: .85rem; letter-spacing: .05em; }
+    .die {
+      width: 56px; height: 56px; margin: .3rem auto;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 1.25rem; color: #fff;
+      background: linear-gradient(135deg, var(--die1), var(--die2));
+      clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+    }
+    .die.spin { animation: spin .9s ease-in-out both; }
+    @keyframes spin {
+      0%   { transform: rotate(0) scale(1); }
+      50%  { transform: rotate(360deg) scale(1.2); }
+      100% { transform: rotate(720deg) scale(1); }
+    }
+    .code { display: flex; gap: .5rem; margin-top: .6rem; }
+    .code input { flex: 1; min-width: 0; font-family: monospace; padding: .35rem .5rem; }
+    .code button { margin: 0; }
+    .gain { height: 1.2rem; font-weight: 800; color: var(--gain); }
+    .gain.show { animation: pop .4s ease-out; }
+    @keyframes pop { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
+  </style>
+</head>
+<body>
+  <h1>Growths</h1>
+
+  <p>Paste one line per unit: <code>Name | Class | Level | HP Str Mag Skl Spd Lck Def Res Con | growth rates in the same order</code></p>
+  <textarea id="paste" placeholder="Alder | Lord | 1 | 18 5 1 6 6 5 4 1 6 | 70 45 10 50 45 40 30 20 0"></textarea>
+  <button id="add">Add units</button>
+  <button id="copyAll">Copy all lines</button>
+  <div id="msg"></div>
+  <div id="units"></div>
+
+  <script>
+    const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
+    const KEY = "fe-growth-units-v1";
+    const MAX_LEVEL = 20;
+    const gains = {};          // unit id -> stats that went up on the last level up
+    let busy = false;          // ignore redraws while the dice spin
+    let units = [];
+
+    // ---- saving (kept in this browser) ----
+    try { units = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(units)); } catch (e) {} };
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    // ---- the short code line (same format you paste in) ----
+    const line = (u) =>
+      `${u.name} | ${u.class} | ${u.level} | ${STATS.map((s) => u.stats[s]).join(" ")} | ${STATS.map((s) => u.growth[s]).join(" ")}`;
+    async function copyText(t) {
+      try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; }
+    }
+
+    // ---- drawing ----
+    function render() {
+      if (busy) return;
+      document.getElementById("units").innerHTML = units.map((u) => {
+        const g = gains[u.id] || [];
+        const dice = STATS.map((s) => `
+          <div class="stat">
+            <div class="label">${s.toUpperCase()}</div>
+            <div class="die" data-id="${u.id}">${u.stats[s]}</div>
+            <div class="gain ${g.includes(s) ? "show" : ""}">${g.includes(s) ? "+1" : ""}</div>
+          </div>`).join("");
+        return `<div class="unit">
+          <div class="head">
+            <h2>${esc(u.name)}</h2><span>${esc(u.class)} &middot; Lv ${u.level}</span>
+            <button data-lv="${u.id}" ${u.level >= MAX_LEVEL ? "disabled" : ""}>${u.level >= MAX_LEVEL ? "Max level" : "Level up"}</button>
+            <button data-rm="${u.id}">Remove</button>
+          </div>
+          <div class="row">${dice}</div>
+          <div class="code">
+            <input readonly value="${esc(line(u))}">
+            <button data-cp="${u.id}">Copy</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    // ---- level up ----
+    document.getElementById("units").addEventListener("click", async (e) => {
+      if (e.target.dataset.cp) {
+        const input = e.target.previousElementSibling;
+        const ok = await copyText(input.value);
+        if (!ok) input.select();                       // fall back to manual Ctrl+C
+        e.target.textContent = ok ? "Copied!" : "Press Ctrl+C";
+        setTimeout(() => (e.target.textContent = "Copy"), 1500);
+        return;
+      }
+      const rm = e.target.dataset.rm, id = e.target.dataset.lv;
+      if (rm) {
+        if (e.target.dataset.sure !== "1") {           // first click asks, second click removes
+          e.target.dataset.sure = "1";
+          e.target.textContent = "Click again to remove";
+          setTimeout(() => { e.target.dataset.sure = ""; e.target.textContent = "Remove"; }, 3000);
+          return;
+        }
+        units = units.filter((u) => u.id !== rm);
+        delete gains[rm]; save(); render();
+        return;
+      }
+      if (!id || busy) return;
+      const u = units.find((x) => x.id === id);
+      if (!u || u.level >= MAX_LEVEL) return;
+      busy = true;
+      document.querySelectorAll(`.die[data-id="${id}"]`).forEach((d, i) => {
+        d.style.animationDelay = i * 60 + "ms";
+        d.classList.add("spin");
+      });
+      // roll each growth rate: a 45% growth means a 45% chance of +1
+      u.level += 1;
+      gains[id] = STATS.filter((s) => Math.random() * 100 < u.growth[s]);
+      gains[id].forEach((s) => (u.stats[s] += 1));
+      save();
+      await sleep(900 + 60 * STATS.length + 100);   // let the spin finish
+      busy = false;
+      render();                                     // numbers go up, +1 appears under the dice
+    });
+
+    // ---- paste format ----
+    function parseLine(line) {
+      const p = line.split("|").map((s) => s.trim());
+      if (p.length < 5) return null;
+      const nums = (t) => t.split(/\s+/).map(Number);
+      const base = nums(p[3]), gr = nums(p[4]);
+      if (base.length !== STATS.length || gr.length !== STATS.length || [...base, ...gr].some(isNaN)) return null;
+      return {
+        id: p[0].toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        name: p[0], class: p[1], level: parseInt(p[2].replace(/\D/g, "")) || 1,
+        stats:  Object.fromEntries(STATS.map((s, i) => [s, base[i]])),
+        growth: Object.fromEntries(STATS.map((s, i) => [s, Math.max(0, Math.min(100, gr[i]))])),
+      };
+    }
+
+    document.getElementById("add").onclick = () => {
+      const lines = document.getElementById("paste").value.split("\n").filter((l) => l.trim());
+      let added = 0; const bad = [];
+      lines.forEach((l) => {
+        const u = parseLine(l);
+        if (!u) return bad.push(l.split("|")[0].trim() || l);
+        const i = units.findIndex((x) => x.id === u.id);
+        if (i >= 0) units[i] = u; else units.push(u);     // same name = replace
+        added++;
+      });
+      if (added) { save(); document.getElementById("paste").value = ""; render(); }
+      document.getElementById("msg").textContent =
+        `${added} unit(s) saved.` + (bad.length ? ` Couldn't read: ${bad.join(", ")} (need 9 stats and 9 growths).` : "");
+    };
+
+    document.getElementById("copyAll").onclick = async () => {
+      const ok = await copyText(units.map(line).join("\n"));
+      document.getElementById("msg").textContent = ok ? "All lines copied." : "Couldn't copy automatically.";
+    };
+
+    render();
+  </script>
+</body>
+</html>
