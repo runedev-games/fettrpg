@@ -51,6 +51,7 @@
     const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
     const KEY = "fe-growth-units-v1";
     const MAX_LEVEL = 20;
+    const CON_GROWTH = 10;     // every unit gets this much extra Con growth (%), on top of its own
     const gains = {};          // unit id -> stats that went up on the last level up
     let busy = false;          // ignore redraws while the dice spin
     let units = [];
@@ -74,7 +75,7 @@
     // personal growth + class growth (promoted classes share their base class's growths), kept 0-100
     const growthOf = (u) => {
       const c = classOf(u);
-      return Object.fromEntries(STATS.map((s) => [s, Math.max(0, Math.min(100, u.growth[s] + ((c && c.growth[s]) || 0)))]));
+      return Object.fromEntries(STATS.map((s) => [s, Math.max(0, Math.min(100, u.growth[s] + ((c && c.growth[s]) || 0) + (s === "con" ? CON_GROWTH : 0)))]));
     };
     const weaponsOf = (u) => { const c = classOf(u); return c ? (isPromoted(u) ? c.promotion.weapons : c.weapons) : []; };
 
