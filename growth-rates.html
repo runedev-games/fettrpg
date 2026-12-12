@@ -54,6 +54,29 @@
     const gains = {};          // unit id -> stats that went up on the last level up
     let busy = false;          // ignore redraws while the dice spin
     let units = [];
+    let classes = null;        // class data from data.html (null while loading)
+
+    // ---- read data.html (same folder) ----
+    async function loadData(url = "data.html") {
+      const html = await (await fetch(url)).text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const out = {};
+      doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
+        try { out[s.id] = JSON.parse(s.textContent); } catch (e) { console.error(`Bad JSON in "${s.id}"`, e); }
+      });
+      return out;
+    }
+
+    // "Mercenary" or "Mercenary > Hero": the part before ">" is the class whose data applies
+    const baseOf = (u) => u.class.split(">")[0].trim();
+    const classOf = (u) => (classes && classes[baseOf(u)]) || null;
+    const isPromoted = (u) => u.class.includes(">");
+    // personal growth + class growth (promoted classes share their base class's growths), kept 0-100
+    const growthOf = (u) => {
+      const c = classOf(u);
+      return Object.fromEntries(STATS.map((s) => [s, Math.max(0, Math.min(100, u.growth[s] + ((c && c.growth[s]) || 0)))]));
+    };
+    const weaponsOf = (u) => { const c = classOf(u); return c ? (isPromoted(u) ? c.promotion.weapons : c.weapons) : []; };
 
     // ---- saving (kept in this browser) ----
     try { units = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
@@ -64,7 +87,7 @@
 
     // ---- the short code line (same format you paste in) ----
     const line = (u) =>
-      `${u.name} | ${u.class} | ${u.level} | ${STATS.map((s) => u.stats[s]).join(" ")} | ${STATS.map((s) => u.growth[s]).join(" ")}`;
+      `${u.name} | ${u.class} | ${u.level} | ${STATS.map((s) => u.stats[s]).join(" ")} | ${STATS.map((s) => u.growth[s]).join(" ")}${u.extra ? " | " + u.extra : ""}`;
     async function copyText(t) {
       try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; }
     }
@@ -73,7 +96,7 @@
     function render() {
       if (busy) return;
       document.getElementById("units").innerHTML = units.map((u) => {
-        const g = gains[u.id] || [];
+        const g = gains[u.id] || [], wp = weaponsOf(u);
         const dice = STATS.map((s) => `
           <div class="stat">
             <div class="label">${s.toUpperCase()}</div>
@@ -82,8 +105,8 @@
           </div>`).join("");
         return `<div class="unit">
           <div class="head">
-            <h2>${esc(u.name)}</h2><span>${esc(u.class)} &middot; Lv ${u.level}</span>
-            <button data-lv="${u.id}" ${u.level >= MAX_LEVEL ? "disabled" : ""}>${u.level >= MAX_LEVEL ? "Max level" : "Level up"}</button>
+            <h2>${esc(u.name)}</h2><span>${esc(u.class)} &middot; Lv ${u.level}${wp.length ? " &middot; " + wp.join(", ") : ""}</span>
+            <button data-lv="${u.id}" ${u.level >= MAX_LEVEL || !classes ? "disabled" : ""}>${u.level >= MAX_LEVEL ? "Max level" : !classes ? "Loading..." : "Level up"}</button>
             <button data-rm="${u.id}">Remove</button>
           </div>
           <div class="row">${dice}</div>
@@ -119,7 +142,7 @@
       }
       if (!id || busy) return;
       const u = units.find((x) => x.id === id);
-      if (!u || u.level >= MAX_LEVEL) return;
+      if (!u || !classes || u.level >= MAX_LEVEL) return;
       busy = true;
       document.querySelectorAll(`.die[data-id="${id}"]`).forEach((d, i) => {
         d.style.animationDelay = i * 60 + "ms";
@@ -127,7 +150,8 @@
       });
       // roll each growth rate: a 45% growth means a 45% chance of +1
       u.level += 1;
-      gains[id] = STATS.filter((s) => Math.random() * 100 < u.growth[s]);
+      const gr = growthOf(u);
+      gains[id] = STATS.filter((s) => Math.random() * 100 < gr[s]);
       gains[id].forEach((s) => (u.stats[s] += 1));
       save();
       await sleep(900 + 60 * STATS.length + 100);   // let the spin finish
@@ -145,6 +169,7 @@
       return {
         id: p[0].toLowerCase().replace(/[^a-z0-9]+/g, "-"),
         name: p[0], class: p[1], level: parseInt(p[2].replace(/\D/g, "")) || 1,
+        extra: p.slice(5).join(" | "),                      // e.g. "Mov 6" from the promotion page
         stats:  Object.fromEntries(STATS.map((s, i) => [s, base[i]])),
         growth: Object.fromEntries(STATS.map((s, i) => [s, Math.max(0, Math.min(100, gr[i]))])),
       };
@@ -171,6 +196,13 @@
     };
 
     render();
+    loadData().then((d) => { classes = d.classes || {}; render(); })
+      .catch(() => {
+        classes = {};   // the page still works, using only the growths on each line
+        document.getElementById("msg").textContent =
+          "Couldn't load data.html, so class growths and weapon types are off. Keep it in the same folder as this page and open it through GitHub Pages or a local server.";
+        render();
+      });
   </script>
 </body>
 </html>
