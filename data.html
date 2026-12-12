@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FE TTRPG Data</title>
+</head>
+<body>
+<p>Data file. Other pages read the JSON blocks below.</p>
+
+<script type="application/json" id="classes">
+{
+  "Myrmidon": {"moveType": "Infantry", "move": 5, "weapons": ["Sword"], "growth": {"spd": 10, "lck": 5, "def": -10}, "promotion": {"name": "Swordmaster", "move": 6, "weapons": ["Sword"], "bonus": {"hp": 2, "str": 1, "spd": 3, "def": 1, "skl": 2}}},
+  "Mercenary": {"moveType": "Infantry", "move": 5, "weapons": ["Sword"], "growth": {"str": 10, "def": 5, "hp": 5, "spd": -5, "res": -5}, "promotion": {"name": "Hero", "move": 6, "weapons": ["Sword", "Axe"], "bonus": {"hp": 3, "str": 2, "def": 2, "spd": 1, "skl": 1}}},
+  "Sword Knight": {"moveType": "Cavalry", "move": 6, "weapons": ["Sword"], "growth": {"str": 5, "def": 5, "spd": 5, "res": -5, "hp": -5}, "promotion": {"name": "Paladin", "move": 7, "weapons": ["Sword"], "bonus": {"str": 2, "def": 1, "spd": 3, "hp": 2, "res": 1}}},
+  "Sword Flier": {"moveType": "Flier", "move": 6, "weapons": ["Sword"], "growth": {"res": 5, "spd": 10, "def": -5, "str": -5}, "promotion": {"name": "Gryphon Knight", "move": 7, "weapons": ["Sword", "Staff"], "bonus": {"res": 3, "hp": 2, "str": 1, "spd": 2, "skl": 1}}},
+  "Sword Armor": {"moveType": "Armored", "move": 4, "weapons": ["Sword"], "growth": {"def": 15, "str": 5, "spd": -5, "res": -5}, "promotion": {"name": "General", "move": 5, "weapons": ["Sword"], "bonus": {"def": 3, "hp": 3, "skl": 2, "str": 1}}},
+  "Thief": {"moveType": "Infantry", "move": 6, "weapons": ["Sword"], "growth": {"spd": 10, "lck": 10, "hp": -10}, "promotion": {"name": "Assassin", "move": 7, "weapons": ["Sword", "Bow"], "bonus": {"spd": 4, "lck": 2, "skl": 2, "str": 1}}},
+  "Fighter": {"moveType": "Infantry", "move": 5, "weapons": ["Axe"], "growth": {"str": 10, "hp": 5, "def": -10}, "promotion": {"name": "Warrior", "move": 6, "weapons": ["Axe", "Bow"], "bonus": {"str": 3, "hp": 3, "skl": 1, "def": 1, "lck": 1}}},
+  "Pirate": {"moveType": "Infantry", "move": 5, "weapons": ["Axe"], "growth": {"str": 5, "def": 5, "hp": 5, "spd": -5, "res": -5}, "promotion": {"name": "Berserker", "move": 6, "weapons": ["Axe"], "bonus": {"str": 2, "def": 2, "hp": 2, "spd": 1, "lck": 2}}},
+  "Axe Knight": {"moveType": "Cavalry", "move": 6, "weapons": ["Axe"], "growth": {"str": 5, "def": 5, "spd": 5, "res": -5, "hp": -5}, "promotion": {"name": "Paladin", "move": 7, "weapons": ["Axe"], "bonus": {"str": 2, "def": 1, "spd": 3, "hp": 2, "res": 1}}},
+  "Axe Flier": {"moveType": "Flier", "move": 6, "weapons": ["Axe"], "growth": {"res": 5, "spd": 10, "def": -5, "str": -5}, "promotion": {"name": "Gryphon Knight", "move": 7, "weapons": ["Axe", "Staff"], "bonus": {"res": 3, "hp": 2, "str": 1, "spd": 2, "skl": 1}}},
+  "Axe Armor": {"moveType": "Armored", "move": 4, "weapons": ["Axe"], "growth": {"def": 15, "str": 5, "spd": -5, "res": -5}, "promotion": {"name": "General", "move": 5, "weapons": ["Axe"], "bonus": {"def": 3, "hp": 3, "skl": 2, "str": 1}}},
+  "Soldier": {"moveType": "Infantry", "move": 5, "weapons": ["Lance"], "growth": {"str": 5, "def": 10, "spd": -5, "res": -5}, "promotion": {"name": "Halberdier", "move": 6, "weapons": ["Lance"], "bonus": {"str": 1, "def": 2, "hp": 2, "res": 1, "lck": 1, "skl": 2}}},
+  "Lance Knight": {"moveType": "Cavalry", "move": 6, "weapons": ["Lance"], "growth": {"str": 5, "def": 5, "spd": 5, "res": -5, "hp": -5}, "promotion": {"name": "Paladin", "move": 7, "weapons": ["Lance"], "bonus": {"str": 2, "def": 1, "spd": 3, "hp": 2, "res": 1}}},
+  "Lance Flier": {"moveType": "Flier", "move": 6, "weapons": ["Lance"], "growth": {"res": 5, "spd": 10, "def": -5, "str": -5}, "promotion": {"name": "Gryphon Knight", "move": 7, "weapons": ["Lance", "Staff"], "bonus": {"res": 3, "hp": 2, "str": 1, "spd": 2, "skl": 1}}},
+  "Lance Armor": {"moveType": "Armored", "move": 4, "weapons": ["Lance"], "growth": {"def": 15, "str": 5, "spd": -5, "res": -5}, "promotion": {"name": "General", "move": 5, "weapons": ["Lance"], "bonus": {"def": 3, "hp": 3, "skl": 2, "str": 1}}},
+  "Archer": {"moveType": "Infantry", "move": 5, "weapons": ["Bow"], "growth": {"spd": 10, "str": 5, "hp": -5, "def": -5}, "promotion": {"name": "Sniper", "move": 6, "weapons": ["Bow"], "bonus": {"spd": 3, "str": 2, "def": 1, "hp": 1, "skl": 2}}},
+  "Bow Knight": {"moveType": "Cavalry", "move": 6, "weapons": ["Bow"], "growth": {"str": 5, "def": 5, "spd": 5, "res": -5, "hp": -5}, "promotion": {"name": "Paladin", "move": 7, "weapons": ["Bow"], "bonus": {"str": 2, "def": 1, "spd": 3, "hp": 2, "res": 1}}},
+  "Bow Armor": {"moveType": "Armored", "move": 4, "weapons": ["Bow"], "growth": {"def": 15, "spd": -5, "res": -5}, "promotion": {"name": "General", "move": 5, "weapons": ["Bow"], "bonus": {"def": 3, "hp": 3, "skl": 2, "str": 1}}},
+  "Mage": {"moveType": "Infantry", "move": 5, "weapons": ["Tome"], "growth": {"mag": 10, "res": 5, "def": -5, "spd": -5}, "promotion": {"name": "Sage", "move": 6, "weapons": ["Tome", "Staff"], "bonus": {"mag": 2, "res": 2, "hp": 1, "skl": 2, "spd": 1, "lck": 1}}},
+  "Shaman": {"moveType": "Infantry", "move": 5, "weapons": ["Tome"], "growth": {"mag": 15, "spd": -10}, "promotion": {"name": "Dark Sage", "move": 6, "weapons": ["Tome", "Staff"], "bonus": {"mag": 3, "res": 1, "def": 2, "hp": 2, "lck": 1}}},
+  "Monk": {"moveType": "Infantry", "move": 5, "weapons": ["Tome"], "growth": {"mag": 5, "res": 10, "def": -10}, "promotion": {"name": "Light Sage", "move": 6, "weapons": ["Tome", "Staff"], "bonus": {"mag": 2, "res": 2, "hp": 2, "skl": 1, "spd": 2}}},
+  "Priest": {"moveType": "Infantry", "move": 5, "weapons": ["Staff"], "growth": {"mag": 5, "res": 10, "def": -10}, "promotion": {"name": "War Cleric", "move": 6, "weapons": ["Staff", "Axe"], "bonus": {"hp": 2, "res": 3, "lck": 2, "skl": 1, "spd": 1}}}
+}
+</script>
+
+<script type="application/json" id="weapons">
+{
+  "Bronze Sword": {"type": "Sword", "rank": "E", "durability": 20, "might": 3, "acc": 95, "crit": 0, "range": "1", "weight": 5},
+  "Iron Sword": {"type": "Sword", "rank": "D", "durability": 17, "might": 6, "acc": 90, "crit": 0, "range": "1", "weight": 7},
+  "Wind Edge": {"type": "Sword", "rank": "D", "durability": 12, "might": 6, "acc": 60, "crit": 0, "range": "1-2", "weight": 10},
+  "Steel Sword": {"type": "Sword", "rank": "C", "durability": 14, "might": 9, "acc": 85, "crit": 0, "range": "1", "weight": 11},
+  "Armorslayer": {"type": "Sword", "rank": "C", "durability": 10, "might": 9, "acc": 80, "crit": 0, "range": "1", "weight": 12},
+  "Zanbato": {"type": "Sword", "rank": "C", "durability": 12, "might": 7, "acc": 85, "crit": 0, "range": "1", "weight": 12},
+  "Killing Edge": {"type": "Sword", "rank": "C", "durability": 10, "might": 8, "acc": 85, "crit": 30, "range": "1", "weight": 8},
+  "Silver Sword": {"type": "Sword", "rank": "B", "durability": 11, "might": 12, "acc": 80, "crit": 0, "range": "1", "weight": 10},
+  "Storm Sword": {"type": "Sword", "rank": "B", "durability": 8, "might": 12, "acc": 50, "crit": 0, "range": "1-2", "weight": 11},
+  "Brave Sword": {"type": "Sword", "rank": "A", "durability": 12, "might": 9, "acc": 90, "crit": 0, "range": "1", "weight": 9},
+
+  "Bronze Ax": {"type": "Axe", "rank": "E", "durability": 20, "might": 5, "acc": 85, "crit": 0, "range": "1", "weight": 7},
+  "Iron Ax": {"type": "Axe", "rank": "D", "durability": 17, "might": 8, "acc": 80, "crit": 0, "range": "1", "weight": 11},
+  "Hand Axe": {"type": "Axe", "rank": "D", "durability": 12, "might": 9, "acc": 70, "crit": 0, "range": "1-2", "weight": 12},
+  "Steel Ax": {"type": "Axe", "rank": "C", "durability": 14, "might": 11, "acc": 75, "crit": 0, "range": "1", "weight": 15},
+  "Hammer": {"type": "Axe", "rank": "C", "durability": 10, "might": 13, "acc": 60, "crit": 0, "range": "1", "weight": 17},
+  "Poleax": {"type": "Axe", "rank": "C", "durability": 10, "might": 10, "acc": 60, "crit": 0, "range": "1", "weight": 15},
+  "Killer Ax": {"type": "Axe", "rank": "C", "durability": 10, "might": 10, "acc": 75, "crit": 30, "range": "1", "weight": 12},
+  "Silver Ax": {"type": "Axe", "rank": "B", "durability": 11, "might": 14, "acc": 70, "crit": 0, "range": "1", "weight": 14},
+  "Tomahawk": {"type": "Axe", "rank": "B", "durability": 8, "might": 15, "acc": 65, "crit": 5, "range": "1-2", "weight": 17},
+  "Brave Ax": {"type": "Axe", "rank": "A", "durability": 12, "might": 11, "acc": 80, "crit": 0, "range": "1", "weight": 13},
+
+  "Bronze Lance": {"type": "Lance", "rank": "E", "durability": 20, "might": 4, "acc": 90, "crit": 0, "range": "1", "weight": 6},
+  "Iron Lance": {"type": "Lance", "rank": "D", "durability": 17, "might": 7, "acc": 85, "crit": 0, "range": "1", "weight": 9},
+  "Javelin": {"type": "Lance", "rank": "D", "durability": 12, "might": 7, "acc": 65, "crit": 0, "range": "1-2", "weight": 11},
+  "Steel Lance": {"type": "Lance", "rank": "C", "durability": 14, "might": 10, "acc": 80, "crit": 0, "range": "1", "weight": 13},
+  "Heavy Spear": {"type": "Lance", "rank": "C", "durability": 10, "might": 9, "acc": 80, "crit": 0, "range": "1", "weight": 18},
+  "Ridersbane": {"type": "Lance", "rank": "C", "durability": 10, "might": 10, "acc": 65, "crit": 0, "range": "1", "weight": 15},
+  "Killer Lance": {"type": "Lance", "rank": "C", "durability": 10, "might": 9, "acc": 80, "crit": 30, "range": "1", "weight": 10},
+  "Silver Lance": {"type": "Lance", "rank": "B", "durability": 11, "might": 13, "acc": 80, "crit": 0, "range": "1", "weight": 12},
+  "Spear": {"type": "Lance", "rank": "B", "durability": 8, "might": 13, "acc": 60, "crit": 5, "range": "1-2", "weight": 16},
+  "Brave Lance": {"type": "Lance", "rank": "A", "durability": 12, "might": 10, "acc": 85, "crit": 0, "range": "1", "weight": 11},
+
+  "Bronze Bow": {"type": "Bow", "rank": "E", "durability": 20, "might": 3, "acc": 80, "crit": 0, "range": "2", "weight": 4},
+  "Iron Bow": {"type": "Bow", "rank": "D", "durability": 17, "might": 6, "acc": 85, "crit": 0, "range": "2", "weight": 8},
+  "Iron Longbow": {"type": "Bow", "rank": "D", "durability": 12, "might": 8, "acc": 65, "crit": 0, "range": "2-3", "weight": 15},
+  "Steel Bow": {"type": "Bow", "rank": "C", "durability": 14, "might": 10, "acc": 80, "crit": 0, "range": "2", "weight": 10},
+  "Killer Bow": {"type": "Bow", "rank": "C", "durability": 10, "might": 8, "acc": 80, "crit": 30, "range": "2", "weight": 9},
+  "Silver Bow": {"type": "Bow", "rank": "B", "durability": 11, "might": 15, "acc": 75, "crit": 0, "range": "2", "weight": 9},
+  "Steel Longbow": {"type": "Bow", "rank": "B", "durability": 8, "might": 12, "acc": 60, "crit": 0, "range": "2-3", "weight": 18},
+  "Brave Bow": {"type": "Bow", "rank": "A", "durability": 12, "might": 9, "acc": 85, "crit": 0, "range": "2", "weight": 10},
+
+  "Fire": {"type": "Tome", "rank": "E", "durability": 20, "might": 5, "acc": 90, "crit": 0, "range": "1-2", "weight": 3},
+  "Thunder": {"type": "Tome", "rank": "D", "durability": 17, "might": 7, "acc": 85, "crit": 0, "range": "1-2", "weight": 5},
+  "Elfire": {"type": "Tome", "rank": "C", "durability": 14, "might": 9, "acc": 80, "crit": 0, "range": "1-2", "weight": 7},
+  "Shaver": {"type": "Tome", "rank": "C", "durability": 10, "might": 7, "acc": 90, "crit": 0, "range": "1-2", "weight": 4},
+  "Thoron": {"type": "Tome", "rank": "B", "durability": 12, "might": 11, "acc": 65, "crit": 0, "range": "2-3", "weight": 14},
+  "Excalibur": {"type": "Tome", "rank": "B", "durability": 10, "might": 9, "acc": 75, "crit": 15, "range": "1-2", "weight": 6},
+  "Fimbulvetr": {"type": "Tome", "rank": "A", "durability": 8, "might": 12, "acc": 70, "crit": 0, "range": "1-2", "weight": 8},
+  "Seraphim": {"type": "Tome", "rank": "A", "durability": 8, "might": 10, "acc": 80, "crit": 10, "range": "1-2", "weight": 10}
+}
+</script>
+
+</body>
+</html>
