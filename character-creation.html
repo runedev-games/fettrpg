@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FE TTRPG Character Creation</title>
+  <style>
+    :root { color-scheme: light dark; --line: #8886; }
+    body { font-family: system-ui, sans-serif; margin: 1.5rem; max-width: 900px; }
+    .top { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: .5rem; }
+    .top label { display: flex; flex-direction: column; font-weight: 600; gap: .25rem; }
+    .top input, .top select { padding: .4rem .5rem; font-size: 1rem; min-width: 14rem; }
+    h2 { margin: 1.5rem 0 .2rem; }
+    .left { opacity: .8; margin-bottom: .4rem; }
+    .row { display: flex; align-items: center; gap: .6rem; padding: .35rem 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+    .lab { font-weight: 800; width: 2.6rem; }
+    .desc { flex: 1; min-width: 12rem; font-size: .85rem; opacity: .75; }
+    .base, .total { width: 3.2rem; text-align: right; font-weight: 700; }
+    .total { font-size: 1.1rem; }
+    .shape, .shape-slot { width: 3.2rem; height: 1.9rem; flex: 0 0 3.2rem; }
+    .shape {
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: .85rem; color: #0b2540;
+      clip-path: polygon(15% 0, 85% 0, 100% 50%, 85% 100%, 15% 100%, 0 50%);
+    }
+    .shape.cls { background: #8fd3ff; }       /* class boost: light blue */
+    .shape.alloc { background: #ffc45c; }     /* points you spent: orange */
+    .shape.neg { background: #ff9d9d; }       /* class penalty */
+    .btns button { width: 2rem; height: 2rem; font-size: 1.1rem; cursor: pointer; }
+    .btns button:disabled { cursor: not-allowed; }
+    .fixed { width: 4.2rem; font-size: .8rem; opacity: .7; text-align: center; }
+    .note { font-size: .85rem; opacity: .75; margin: .3rem 0; }
+    .code { display: flex; gap: .5rem; margin-top: .6rem; }
+    .code input { flex: 1; min-width: 0; font-family: monospace; padding: .4rem .5rem; }
+    button { cursor: pointer; padding: .4rem .9rem; }
+    #msg { min-height: 1.3rem; margin-top: .4rem; }
+  </style>
+</head>
+<body>
+  <h1>Character creation</h1>
+
+  <div class="top">
+    <label>Name <input id="name" type="text" maxlength="30" placeholder="Character name"></label>
+    <label>Class <select id="clsSel" disabled><option>Loading...</option></select></label>
+  </div>
+
+  <div id="app"></div>
+
+  <p><button id="reset">Reset</button></p>
+  <div id="msg"></div>
+
+  <script>
+    const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
+    const INFO = {
+      hp:  ["HP",  "Hit points"],
+      str: ["Str", "Added to Atk"],
+      mag: ["Mag", "Added to Mag Atk"],
+      skl: ["Skl", "Increases accuracy"],
+      spd: ["Spd", "If > 4 + enemy Spd, double them"],
+      lck: ["Lck", "1/2 is added to boost avoid and crit (slightly increases avoid and crit chance)"],
+      def: ["Def", "Reduces Atk"],
+      res: ["Res", "Reduces Mag Atk"],
+      con: ["Con", "Reduces weapon weight"],
+    };
+    // ---- the rules, all in one place ----
+    const BASE = { hp: 16, str: 2, mag: 2, skl: 2, spd: 2, lck: 2, def: 2, res: 2, con: 4 };
+    const STAT_POINTS = 10, STAT_MAX = 3;                    // 10 points total, up to +3 per stat
+    const GROW_BASE = 20, GROW_STEP = 5, GROW_POOL = 175, GROW_MAX = 60;   // growths: 5% at a time, 175% to spend, and base + spent is capped at 60% per growth (class growth doesn't count toward the cap)
+    const GROW_FIXED = ["con"];                              // growths that can't be changed here (the growth page gives Con a flat bonus)
+
+    const KEY = "fe-create-v1";
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const zero = () => Object.fromEntries(STATS.map((s) => [s, 0]));
+    const blank = () => ({ name: "", cls: "", stat: zero(), grow: zero() });
+    const sum = (o) => STATS.reduce((a, s) => a + (o[s] || 0), 0);
+
+    let classes = null;
+    let st = blank();
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && s.stat && s.grow) st = { ...blank(), ...s, stat: { ...zero(), ...s.stat }, grow: { ...zero(), ...s.grow } };
+    } catch (e) {}
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+    const say = (t) => ($("msg").textContent = t);
+    async function copyText(t) {
+      try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; }
+    }
+
+    // ---- read data.html (same folder) ----
+    async function loadData(url = "data.html") {
+      const html = await (await fetch(url, { cache: "no-store" })).text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const out = {};
+      doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
+        try { out[s.id] = JSON.parse(s.textContent); } catch (e) { console.error(`Bad JSON in "${s.id}"`, e); }
+      });
+      return out;
+    }
+
+    const statLeft = () => STAT_POINTS - sum(st.stat);
+    const growLeft = () => GROW_POOL - sum(st.grow);
+    // keep saved builds inside the current limits: base + spent can't pass the cap, and the pool can't be overspent
+    function clampGrowth() {
+      const room = Math.floor((GROW_MAX - GROW_BASE) / GROW_STEP) * GROW_STEP;
+      STATS.forEach((s) => { st.grow[s] = GROW_FIXED.includes(s) ? 0 : Math.min(st.grow[s], room); });
+      let i = STATS.length - 1;
+      while (growLeft() < 0 && i >= 0) {                 // overspent: take points back from the last stats first
+        if (st.grow[STATS[i]] > 0) st.grow[STATS[i]] -= GROW_STEP; else i--;
+      }
+    }
+
+
+    // a hexagon showing a boost: light blue for class, orange for points you spent, red for a class penalty
+    const shape = (v, kind, pct) =>
+      v ? `<span class="shape ${v < 0 ? "neg" : kind}">${v > 0 ? "+" : "-"}${Math.abs(v)}${pct ? "%" : ""}</span>` : `<span class="shape-slot"></span>`;
+
+    function codeLine() {
+      const name = st.name.replace(/\|/g, "").replace(/\s+/g, " ").trim();
+      const c = classes && classes[st.cls];
+      if (!name || !c) return "";
+      const pass = c.passive || {};
+      const stats = STATS.map((s) => Math.max(0, BASE[s] + (pass[s] || 0) + st.stat[s]));   // class passives are baked in here
+      const growths = STATS.map((s) =>
+        Math.max(0, Math.min(100, (GROW_FIXED.includes(s) ? 0 : GROW_BASE) + ((c.growth || {})[s] || 0) + st.grow[s])));   // class growth is included here
+      return `${name} | ${st.cls} | 1 | ${stats.join(" ")} | ${growths.join(" ")}`;
+    }
+
+    function render() {
+      const c = classes && classes[st.cls];
+      const pass = (c && c.passive) || {}, cg = (c && c.growth) || {};
+      const sl = statLeft(), gl = growLeft();
+
+      const statRows = STATS.map((s) => {
+        const cb = pass[s] || 0, al = st.stat[s], total = Math.max(0, BASE[s] + cb + al);
+        return `<div class="row">
+          <div class="lab">${INFO[s][0]}</div><div class="desc">${INFO[s][1]}</div>
+          <div class="base">${BASE[s]}</div>${shape(cb, "cls")}${shape(al, "alloc")}
+          <div class="total">${total}</div>
+          <div class="btns">
+            <button data-k="stat" data-s="${s}" data-d="-1" ${al <= 0 ? "disabled" : ""}>-</button>
+            <button data-k="stat" data-s="${s}" data-d="1" ${al >= STAT_MAX || sl <= 0 ? "disabled" : ""}>+</button>
+          </div></div>`;
+      }).join("");
+
+      const growRows = STATS.map((s) => {
+        const fixed = GROW_FIXED.includes(s);
+        const base = fixed ? 0 : GROW_BASE, cb = cg[s] || 0, al = st.grow[s], total = Math.max(0, base + cb + al);
+        const btns = fixed
+          ? `<div class="fixed">fixed</div>`
+          : `<div class="btns">
+              <button data-k="grow" data-s="${s}" data-d="-1" ${al <= 0 ? "disabled" : ""}>-</button>
+              <button data-k="grow" data-s="${s}" data-d="1" ${base + al + GROW_STEP > GROW_MAX || gl < GROW_STEP ? "disabled" : ""}>+</button>
+            </div>`;
+        return `<div class="row">
+          <div class="lab">${INFO[s][0]}</div><div class="desc"></div>
+          <div class="base">${base}%</div>${shape(cb, "cls", true)}${shape(al, "alloc", true)}
+          <div class="total">${total}%</div>${btns}</div>`;
+      }).join("");
+
+      const code = codeLine();
+      const unspent = [sl > 0 ? `${sl} stat point(s)` : "", gl > 0 ? `${gl}% of growth` : ""].filter(Boolean);
+      const info = c
+        ? `${esc(c.moveType)} &middot; Move ${c.move} &middot; ${esc(c.weapons.join(", "))} &middot; promotes to ${esc(c.promotion.name)}`
+        : (classes ? "Choose a class to see its boosts." : "");
+
+      $("app").innerHTML = `
+        <div class="note">${info}</div>
+        <h2>Base stats</h2>
+        <div class="left">Points left: <b>${sl}</b> of ${STAT_POINTS} (up to +${STAT_MAX} per stat)</div>
+        ${statRows}
+        <h2>Growth rates</h2>
+        <div class="left">Left to spend: <b>${gl}%</b> of ${GROW_POOL}% (${GROW_STEP}% at a time; base + spent can reach ${GROW_MAX}% per growth, class growth not counted)</div>
+        ${growRows}
+        <div class="note">Class growth (light blue) is already included in the code, so the growth page uses these numbers as they are. Con growth is fixed here; the growth page gives every unit a flat Con bonus.</div>
+        <h2>Code for the growth page</h2>
+        ${code
+          ? `<div class="code"><input readonly value="${esc(code)}"><button data-cp>Copy</button></div>
+             ${unspent.length ? `<div class="note">Still unspent: ${unspent.join(" and ")}.</div>` : ""}`
+          : `<div class="note">Enter a name and choose a class to see the code.</div>`}`;
+    }
+
+    // ---- adjusting points ----
+    function adjust(kind, s, d) {
+      if (kind === "stat") {
+        const nv = st.stat[s] + d;
+        if (nv < 0 || nv > STAT_MAX || (d > 0 && statLeft() <= 0)) return;
+        st.stat[s] = nv;
+      } else {
+        if (GROW_FIXED.includes(s)) return;
+        const nv = st.grow[s] + d * GROW_STEP;
+        const total = GROW_BASE + nv;                     // class growth isn't counted toward the cap
+        if (nv < 0 || (d > 0 && (total > GROW_MAX || growLeft() < GROW_STEP))) return;
+        st.grow[s] = nv;
+      }
+      save(); render();
+    }
+
+    $("app").addEventListener("click", async (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      if (b.dataset.k) return adjust(b.dataset.k, b.dataset.s, Number(b.dataset.d));
+      if (b.hasAttribute("data-cp")) {
+        const input = b.previousElementSibling;
+        const ok = await copyText(input.value);
+        if (!ok) input.select();                       // fall back to manual Ctrl+C
+        b.textContent = ok ? "Copied!" : "Press Ctrl+C";
+        setTimeout(() => (b.textContent = "Copy"), 1500);
+      }
+    });
+
+    $("name").value = st.name;
+    $("name").addEventListener("input", () => { st.name = $("name").value; save(); render(); });
+    $("clsSel").addEventListener("change", () => { st.cls = $("clsSel").value; save(); render(); });
+
+    $("reset").onclick = () => {
+      const b = $("reset");
+      if (b.dataset.sure !== "1") {                    // first click asks, second click resets
+        b.dataset.sure = "1";
+        b.textContent = "Click again to reset everything";
+        setTimeout(() => { b.dataset.sure = ""; b.textContent = "Reset"; }, 3000);
+        return;
+      }
+      st = blank(); save();
+      $("name").value = ""; $("clsSel").value = "";
+      b.dataset.sure = ""; b.textContent = "Reset";
+      render(); say("Character cleared.");
+    };
+
+    render();
+    loadData().then((d) => {
+      classes = d.classes || {};
+      $("clsSel").innerHTML = `<option value="">Choose a class</option>` +
+        Object.keys(classes).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+      $("clsSel").disabled = false;
+      if (!classes[st.cls]) st.cls = "";
+      const before = sum(st.grow);
+      clampGrowth(); save();
+      if (sum(st.grow) < before) say("Your saved growth points were trimmed to fit the new limits.");
+      $("clsSel").value = st.cls;
+      render();
+    }).catch(() => say("Couldn't load data.html. Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
+  </script>
+</body>
+</html>
