@@ -67,7 +67,7 @@
 
     // ---- read data.html (same folder) ----
     async function loadData(url = "data.html") {
-      const html = await (await fetch(url)).text();
+      const html = await (await fetch(url, { cache: "no-store" })).text();   // always get the newest data.html
       const doc = new DOMParser().parseFromString(html, "text/html");
       const out = {};
       doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
@@ -235,7 +235,8 @@
     };
 
     render();
-    loadData().then((d) => { weapons = { ...(d.weapons || {}), ...(d.items || {}) }; buildItemSelect(); render(); })
+    loadData().then((d) => { weapons = { ...(d.weapons || {}), ...(d.items || {}) }; buildItemSelect(); render();
+        if (!d.items) say("data.html has no items block, so staves, consumables and other items won't appear. It may be an older or cached copy: re-upload it and refresh."); })
       .catch(() => say("Couldn't load data.html. Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
   </script>
 </body>
