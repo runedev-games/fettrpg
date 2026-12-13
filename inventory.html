@@ -29,9 +29,10 @@
   <h1>Inventory</h1>
 
   <p>Paste one line per player or inventory: a plain name, a unit line from the other pages (only the name is used),
-     or an inventory code like <code>Alder | Iron Sword (17), Javelin (12)</code>. Start a line with <code>Convoy |</code> for the convoy.</p>
+     or an inventory code like <code>Alder | Iron Sword (17), Javelin (12)</code>. Start a line with <code>Convoy |</code> for the convoy.
+     Pasting never changes anything that already exists. To redo a player, remove them first.</p>
   <textarea id="paste" placeholder="Alder | Iron Sword (17), Javelin (12)&#10;Mira&#10;Convoy | Steel Sword (14)"></textarea>
-  <button id="apply">Add / update</button>
+  <button id="apply">Add</button>
   <button id="copyAll">Copy all codes</button>
 
   <div class="adder">
@@ -198,11 +199,16 @@
 
     $("apply").onclick = () => {
       if (!weapons) return say("Item data hasn't loaded yet.");
-      let count = 0, over = false; const bad = [];
+      let count = 0, over = false; const bad = [], skipped = [];
       $("paste").value.split("\n").filter((l) => l.trim() && !l.trim().startsWith("```")).forEach((l) => {
         const parts = l.split("|").map((s) => s.replace(/\s+/g, " ").trim()), name = parts[0];
         if (!name) return;
         const isConvoy = name.toLowerCase() === "convoy";
+        const exists = players.some((x) => x.name.toLowerCase() === name.toLowerCase());
+        if (isConvoy ? parts.length === 2 && convoy.length : exists) {   // never overwrite what's already there
+          skipped.push(isConvoy ? "Convoy" : name);
+          return;
+        }
         if (parts.length === 2) {                       // an inventory code
           const r = parseItems(parts[1]), size = isConvoy ? CONVOY_SIZE : INV_SIZE;
           bad.push(...r.bad);
@@ -213,8 +219,10 @@
         }
         count++;
       });
-      if (count) { save(); $("paste").value = ""; render(); }
-      say(`${count} line(s) applied.` +
+      if (count) { save(); render(); }
+      if (!skipped.length && !bad.length) $("paste").value = "";       // keep the text if anything needs a look
+      say(`${count} line(s) added.` +
+        (skipped.length ? ` Already exists, left unchanged: ${skipped.join(", ")}.` : "") +
         (bad.length ? ` Unknown items skipped: ${bad.join(", ")} (${Object.keys(weapons).length} items loaded from data.html).` : "") +
         (over ? " Extra items beyond the slot limit were dropped." : ""));
     };
