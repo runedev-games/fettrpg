@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FE TTRPG Inventory</title>
+  <style>
+    :root { color-scheme: light dark; --line: #8886; }
+    body { font-family: system-ui, sans-serif; margin: 1.5rem; max-width: 1000px; }
+    textarea { width: 100%; height: 5rem; font-family: monospace; box-sizing: border-box; }
+    button, select { cursor: pointer; padding: .35rem .7rem; margin: .2rem 0; }
+    .adder { margin: .6rem 0; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    #msg { min-height: 1.4rem; margin: .3rem 0 1rem; }
+    .card { border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; margin-bottom: 1rem; }
+    .head { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+    .head h2 { margin: 0; font-size: 1.2rem; }
+    .item { display: flex; align-items: center; gap: .6rem; padding: .3rem 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+    .item.empty { opacity: .5; }
+    .iname { font-weight: 600; min-width: 8rem; }
+    .uses { font-weight: 700; min-width: 3rem; }
+    .item small { opacity: .75; flex: 1; min-width: 10rem; }
+    .item select, .item button { margin: 0; }
+    .code { display: flex; gap: .5rem; margin-top: .6rem; }
+    .code input { flex: 1; min-width: 0; font-family: monospace; padding: .35rem .5rem; }
+    .code button { margin: 0; }
+  </style>
+</head>
+<body>
+  <h1>Inventory</h1>
+
+  <p>Paste one line per player or inventory: a plain name, a unit line from the other pages (only the name is used),
+     or an inventory code like <code>Alder | Iron Sword (17), Javelin (12)</code>. Start a line with <code>Convoy |</code> for the convoy.</p>
+  <textarea id="paste" placeholder="Alder | Iron Sword (17), Javelin (12)&#10;Mira&#10;Convoy | Steel Sword (14)"></textarea>
+  <button id="apply">Add / update</button>
+  <button id="copyAll">Copy all codes</button>
+
+  <div class="adder">
+    Add item:
+    <select id="itemSel" disabled><option>Loading...</option></select>
+    to
+    <select id="destSel"></select>
+    <button id="addItem" disabled>Add</button>
+  </div>
+  <div id="msg"></div>
+  <div id="cards"></div>
+
+  <script>
+    const INV_SIZE = 5, CONVOY_SIZE = 10;
+    const KEY = "fe-inventory-v1";
+    let weapons = null;            // from data.html
+    let players = [];              // [{ name, items: [{ name, uses }] }]
+    let convoy = [];
+
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s) { players = s.players || []; convoy = s.convoy || []; }
+    } catch (e) {}
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ players, convoy })); } catch (e) {} };
+
+    const $ = (id) => document.getElementById(id);
+    const say = (t) => ($("msg").textContent = t);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    async function copyText(t) {
+      try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; }
+    }
+
+    // ---- read data.html (same folder) ----
+    async function loadData(url = "data.html") {
+      const html = await (await fetch(url)).text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const out = {};
+      doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
+        try { out[s.id] = JSON.parse(s.textContent); } catch (e) { console.error(`Bad JSON in "${s.id}"`, e); }
+      });
+      return out;
+    }
+
+    // ---- helpers: "c" means the convoy, otherwise a player's index ----
+    const list = (ref) => (ref === "c" ? convoy : players[Number(ref)].items);
+    const cap = (ref) => (ref === "c" ? CONVOY_SIZE : INV_SIZE);
+    const label = (ref) => (ref === "c" ? "Convoy" : players[Number(ref)].name);
+    const itemsText = (arr) => arr.map((i) => `${i.name} (${i.uses})`).join(", ");
+    const invLine = (p) => `${p.name} | ${itemsText(p.items)}`;
+    const convoyLine = () => `Convoy | ${itemsText(convoy)}`;
+    function player(name) {
+      let p = players.find((x) => x.name.toLowerCase() === name.toLowerCase());
+      if (!p) { p = { name, items: [] }; players.push(p); }
+      return p;
+    }
+
+    // ---- drawing ----
+    function moveOptions(ref) {
+      return `<option value="">Move to...</option>` +
+        (ref !== "c" ? `<option value="c">Convoy</option>` : "") +
+        players.map((p, k) => (String(k) === ref ? "" : `<option value="${k}">${esc(p.name)}</option>`)).join("");
+    }
+
+    function itemRow(it, ref, i) {
+      const w = weapons && weapons[it.name];
+      const info = w ? `${w.type} ${w.rank} &middot; Mt ${w.might} &middot; Hit ${w.acc} &middot; Crit ${w.crit} &middot; Rng ${w.range} &middot; Wt ${w.weight}` : "";
+      return `<div class="item">
+        <span class="iname">${esc(it.name)}</span>
+        <span class="uses">${it.uses}${w ? "/" + w.durability : ""}</span>
+        <small>${info}</small>
+        <select data-mv data-p="${ref}" data-i="${i}">${moveOptions(ref)}</select>
+        <button data-ri data-p="${ref}" data-i="${i}" title="Delete this item">&#10005;</button>
+      </div>`;
+    }
+
+    function card(title, ref, code, removeBtn) {
+      const arr = list(ref), size = cap(ref);
+      const rows = arr.map((it, i) => itemRow(it, ref, i)).join("") +
+        Array.from({ length: size - arr.length }, () => `<div class="item empty">(empty)</div>`).join("");
+      return `<div class="card">
+        <div class="head"><h2>${esc(title)}</h2><span>${arr.length}/${size}</span>${removeBtn}</div>
+        ${rows}
+        <div class="code"><input readonly value="${esc(code)}"><button data-cp>Copy</button></div>
+      </div>`;
+    }
+
+    function refreshDest() {
+      const sel = $("destSel"), keep = sel.value;
+      sel.innerHTML = `<option value="c">Convoy</option>` + players.map((p, k) => `<option value="${k}">${esc(p.name)}</option>`).join("");
+      if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+    }
+
+    function render() {
+      refreshDest();
+      $("cards").innerHTML =
+        card("Convoy", "c", convoyLine(), "") +
+        players.map((p, k) => card(p.name, String(k), invLine(p), `<button data-rp="${k}">Remove player</button>`)).join("");
+    }
+
+    // ---- clicks and changes ----
+    $("cards").addEventListener("click", async (e) => {
+      const t = e.target;
+      if (t.hasAttribute("data-cp")) {
+        const input = t.previousElementSibling;
+        const ok = await copyText(input.value);
+        if (!ok) input.select();                       // fall back to manual Ctrl+C
+        t.textContent = ok ? "Copied!" : "Press Ctrl+C";
+        setTimeout(() => (t.textContent = "Copy"), 1500);
+      } else if (t.hasAttribute("data-ri")) {
+        const [it] = list(t.dataset.p).splice(Number(t.dataset.i), 1);
+        save(); render(); say(`Deleted ${it.name}.`);
+      } else if (t.dataset.rp !== undefined) {
+        if (t.dataset.sure !== "1") {                  // first click asks, second click removes
+          t.dataset.sure = "1";
+          t.textContent = "Click again to remove";
+          setTimeout(() => { t.dataset.sure = ""; t.textContent = "Remove player"; }, 3000);
+          return;
+        }
+        const [p] = players.splice(Number(t.dataset.rp), 1);
+        save(); render(); say(`Removed ${p.name} and their items.`);
+      }
+    });
+
+    $("cards").addEventListener("change", (e) => {
+      if (!e.target.hasAttribute("data-mv") || e.target.value === "") return;
+      const from = e.target.dataset.p, to = e.target.value, i = Number(e.target.dataset.i);
+      if (list(to).length >= cap(to)) { render(); say(`${label(to)} is full.`); return; }
+      const [it] = list(from).splice(i, 1);
+      list(to).push(it);
+      save(); render(); say(`Moved ${it.name}: ${label(from)} to ${label(to)}.`);
+    });
+
+    // ---- adding items from data.html ----
+    function buildItemSelect() {
+      const groups = {};
+      Object.entries(weapons).forEach(([n, w]) =>
+        (groups[w.type] = groups[w.type] || []).push(`<option value="${esc(n)}">${esc(n)} (${w.rank})</option>`));
+      $("itemSel").innerHTML = Object.entries(groups).map(([t, o]) => `<optgroup label="${esc(t)}">${o.join("")}</optgroup>`).join("");
+      $("itemSel").disabled = false;
+      $("addItem").disabled = false;
+    }
+
+    $("addItem").onclick = () => {
+      const name = $("itemSel").value, ref = $("destSel").value;
+      if (!name) return;
+      if (list(ref).length >= cap(ref)) return say(`${label(ref)} is full.`);
+      list(ref).push({ name, uses: weapons[name].durability });
+      save(); render(); say(`Added ${name} to ${label(ref)}.`);
+    };
+
+    // ---- paste codes ----
+    function parseItems(text) {
+      const items = [], bad = [];
+      const clean = (s) => s.replace(/\s+/g, " ").trim();      // also turns non-breaking spaces into normal ones
+      text.split(",").map(clean).filter(Boolean).forEach((tok) => {
+        const m = tok.match(/^(.*?)\s*\((\d+)\)$/);
+        const raw = clean(m ? m[1] : tok);
+        const key = Object.keys(weapons).find((n) => clean(n).toLowerCase() === raw.toLowerCase());
+        if (!key) return bad.push(raw);
+        items.push({ name: key, uses: m ? Number(m[2]) : weapons[key].durability });
+      });
+      return { items, bad };
+    }
+
+    $("apply").onclick = () => {
+      if (!weapons) return say("Item data hasn't loaded yet.");
+      let count = 0, over = false; const bad = [];
+      $("paste").value.split("\n").filter((l) => l.trim() && !l.trim().startsWith("```")).forEach((l) => {
+        const parts = l.split("|").map((s) => s.replace(/\s+/g, " ").trim()), name = parts[0];
+        if (!name) return;
+        const isConvoy = name.toLowerCase() === "convoy";
+        if (parts.length === 2) {                       // an inventory code
+          const r = parseItems(parts[1]), size = isConvoy ? CONVOY_SIZE : INV_SIZE;
+          bad.push(...r.bad);
+          if (r.items.length > size) over = true;
+          if (isConvoy) convoy = r.items.slice(0, size); else player(name).items = r.items.slice(0, size);
+        } else if (!isConvoy) {
+          player(name);                                 // plain name or a unit line: just add the player
+        }
+        count++;
+      });
+      if (count) { save(); $("paste").value = ""; render(); }
+      say(`${count} line(s) applied.` +
+        (bad.length ? ` Unknown items skipped: ${bad.join(", ")} (${Object.keys(weapons).length} items loaded from data.html).` : "") +
+        (over ? " Extra items beyond the slot limit were dropped." : ""));
+    };
+
+    $("copyAll").onclick = async () => {
+      const ok = await copyText([convoyLine(), ...players.map(invLine)].join("\n"));
+      say(ok ? "All codes copied." : "Couldn't copy automatically.");
+    };
+
+    render();
+    loadData().then((d) => { weapons = d.weapons || {}; buildItemSelect(); render(); })
+      .catch(() => say("Couldn't load data.html. Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
+  </script>
+</body>
+</html>
