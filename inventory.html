@@ -98,7 +98,9 @@
 
     function itemRow(it, ref, i) {
       const w = weapons && weapons[it.name];
-      const info = w ? `${w.type} ${w.rank} &middot; Mt ${w.might} &middot; Hit ${w.acc} &middot; Crit ${w.crit} &middot; Rng ${w.range} &middot; Wt ${w.weight}` : "";
+      const info = !w ? "" : w.might === undefined
+        ? `${w.type}${w.rank ? " " + w.rank : ""} &middot; ${esc(w.effect || "")}`
+        : `${w.type} ${w.rank} &middot; Mt ${w.might} &middot; Hit ${w.acc} &middot; Crit ${w.crit} &middot; Rng ${w.range} &middot; Wt ${w.weight}`;
       return `<div class="item">
         <span class="iname">${esc(it.name)}</span>
         <span class="uses">${it.uses}${w ? "/" + w.durability : ""}</span>
@@ -169,7 +171,7 @@
     function buildItemSelect() {
       const groups = {};
       Object.entries(weapons).forEach(([n, w]) =>
-        (groups[w.type] = groups[w.type] || []).push(`<option value="${esc(n)}">${esc(n)} (${w.rank})</option>`));
+        (groups[w.type] = groups[w.type] || []).push(`<option value="${esc(n)}">${esc(n)}${w.rank ? ` (${w.rank})` : ""}</option>`));
       $("itemSel").innerHTML = Object.entries(groups).map(([t, o]) => `<optgroup label="${esc(t)}">${o.join("")}</optgroup>`).join("");
       $("itemSel").disabled = false;
       $("addItem").disabled = false;
@@ -233,7 +235,7 @@
     };
 
     render();
-    loadData().then((d) => { weapons = d.weapons || {}; buildItemSelect(); render(); })
+    loadData().then((d) => { weapons = { ...(d.weapons || {}), ...(d.items || {}) }; buildItemSelect(); render(); })
       .catch(() => say("Couldn't load data.html. Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
   </script>
 </body>
