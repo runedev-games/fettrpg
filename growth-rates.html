@@ -72,10 +72,10 @@
     const baseOf = (u) => u.class.split(">")[0].trim();
     const classOf = (u) => (classes && classes[baseOf(u)]) || null;
     const isPromoted = (u) => u.class.includes(">");
-    // personal growth + class growth (promoted classes share their base class's growths), kept 0-100
+    // growth rates come straight from the unit's line (class growth is already included in them), plus the flat Con bonus, kept 0-100
     const growthOf = (u) => {
       const c = classOf(u);
-      return Object.fromEntries(STATS.map((s) => [s, Math.max(0, Math.min(100, u.growth[s] + ((c && c.growth[s]) || 0) + (s === "con" ? CON_GROWTH : 0)))]));
+      return Object.fromEntries(STATS.map((s) => [s, Math.max(0, Math.min(100, u.growth[s] + (s === "con" ? CON_GROWTH : 0)))]));
     };
     const weaponsOf = (u) => { const c = classOf(u); return c ? (isPromoted(u) ? c.promotion.weapons : c.weapons) : []; };
 
@@ -201,7 +201,7 @@
       .catch(() => {
         classes = {};   // the page still works, using only the growths on each line
         document.getElementById("msg").textContent =
-          "Couldn't load data.html, so class growths and weapon types are off. Keep it in the same folder as this page and open it through GitHub Pages or a local server.";
+          "Couldn't load data.html, so weapon types are off. Keep it in the same folder as this page and open it through GitHub Pages or a local server.";
         render();
       });
   </script>
