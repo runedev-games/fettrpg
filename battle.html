@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FE TTRPG Battle</title>
+  <style>
+    :root { color-scheme: light dark; --line: #8886; }
+    body { font-family: system-ui, sans-serif; margin: 1rem; max-width: 980px; }
+    button, select, input, textarea { font: inherit; }
+    button { cursor: pointer; padding: .4rem .8rem; }
+    button:disabled { cursor: not-allowed; }
+    .bar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: .8rem; }
+    #fight { font-weight: 800; }
+    .unit { position: relative; border: 2px solid var(--line); border-radius: 12px; padding: .7rem 1rem; overflow: hidden; }
+    .unit.init { border-color: #e0902b; }
+    .unit.dead { opacity: .55; }
+    .unit h2 { margin: 0 0 .4rem; font-size: 1.05rem; }
+    textarea { width: 100%; height: 2.6rem; box-sizing: border-box; font-family: monospace; font-size: .85rem; margin-bottom: .3rem; }
+    .sum { min-height: 4rem; margin: .3rem 0; }
+    .hpbar { height: 10px; background: #8883; border-radius: 6px; overflow: hidden; margin: .25rem 0; max-width: 320px; }
+    .hpbar i { display: block; height: 100%; background: #2fbf71; transition: width .5s; }
+    .st { display: flex; gap: .8rem; flex-wrap: wrap; font-weight: 700; font-size: .9rem; margin: .2rem 0; }
+    .ctl { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+    .ctl input[type=number] { width: 4.5rem; }
+    .sup { margin-top: .4rem; display: grid; gap: .25rem; width: max-content; }
+    .terr { margin-top: .4rem; opacity: .8; }
+    .zone { position: absolute; top: 0; bottom: 0; width: 8rem; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    .zone.l { left: 0; } .zone.r { right: 0; }
+    .pop { position: absolute; font-size: 2.8rem; font-weight: 900; color: #ff3b3b; text-shadow: 0 3px 0 #5a0000; animation: pop 1.5s ease-out forwards; }
+    @keyframes pop {
+      0% { transform: scale(.2) rotate(-15deg); opacity: 0; }
+      15% { transform: scale(1.5) rotate(6deg); opacity: 1; }
+      30% { transform: scale(1) rotate(-3deg); }
+      80% { transform: translateY(-6px); opacity: 1; }
+      100% { transform: translateY(-26px); opacity: 0; }
+    }
+    .shake { animation: shake .4s; }
+    @keyframes shake { 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
+    #strip { min-height: 10rem; margin: .7rem 0; padding: .6rem; border-radius: 12px; background: #1b1f3a; color: #fff; text-align: center; }
+    .hdr { opacity: .8; font-size: .9rem; margin-bottom: .3rem; }
+    .crow { display: flex; gap: .4rem; justify-content: center; align-items: center; flex-wrap: wrap; margin: .3rem 0; min-height: 2.6rem; }
+    .chip { display: inline-flex; gap: .35rem; align-items: baseline; padding: .25rem .6rem; border-radius: 8px; font-weight: 800; font-size: 1.1rem; animation: chip .35s cubic-bezier(.2, 1.6, .4, 1) both; }
+    .chip small { font-size: .65rem; opacity: .85; }
+    .chip.a { background: #e0902b; } .chip.d { background: #3b7be0; } .chip.t { background: #7a49d6; } .chip.gold { background: #d4a60d; color: #222; }
+    .chip.tot { font-size: 1.5rem; box-shadow: 0 0 14px #ffffff88; }
+    .chip.res { font-size: 1.7rem; background: #d62f2f; box-shadow: 0 0 16px #ff6b6b; }
+    @keyframes chip { 0% { transform: scale(0) rotate(-14deg); opacity: 0; } 60% { transform: scale(1.35) rotate(5deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+  </style>
+</head>
+<body>
+  <h1>Battle</h1>
+  <div class="bar">
+    <button id="who">Initiating: Player</button>
+    <button id="terrBtn">Show terrain</button>
+    <button id="fight">Fight!</button>
+    <span id="msg"></span>
+  </div>
+
+  <div class="unit init" id="p"></div>
+  <div id="strip"><div class="hdr">Load both units, equip weapons, then press Fight!</div></div>
+  <div class="unit" id="e"></div>
+
+  <script>
+    const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
+    const BEATS = { Sword: "Axe", Axe: "Lance", Lance: "Sword", Anima: "Light", Light: "Dark", Dark: "Anima" };   // weapon triangle
+    // data.html doesn't say which tomes are Anima/Light/Dark yet, so only these are mapped for now
+    const TOME_KIND = { Fire: "Anima", Thunder: "Anima", Elfire: "Anima", Thoron: "Anima", Excalibur: "Anima", Fimbulvetr: "Anima" };
+    const EFFECTIVE = { Armorslayer: ["Armored"], Ridersbane: ["Cavalry"] };      // weapon -> move types it's effective against (x3 Might)
+    const supportBonus = () => 0;      // supports aren't applied yet
+    const rankBonus = () => 0;         // weapon rank isn't applied yet
+    const EL = ["None", "Fire", "Ice", "Thunder", "Wind", "Water", "Earth", "Light", "Dark"], RK = ["None", "C", "B", "A"];
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const clean = (s) => s.replace(/\s+/g, " ").trim();
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const say = (t) => ($("msg").textContent = t);
+    const opts = (a) => a.map((x) => `<option>${x}</option>`).join("");
+    const sg = (n) => (n >= 0 ? "+" : "") + n;
+
+    let classes = null, ALL = {};          // from data.html: classes, and weapons + items by name
+    let init = "p", busy = false;
+    const mk = () => ({ name: "", base: "", promoted: false, level: 1, stats: null, hp: 0, max: 0, inv: [], eq: -1 });
+    const U = { p: mk(), e: mk() };
+
+    async function loadData(url = "data.html") {
+      const html = await (await fetch(url, { cache: "no-store" })).text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const out = {};
+      doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
+        try { out[s.id] = JSON.parse(s.textContent); } catch (e) { console.error(`Bad JSON in "${s.id}"`, e); }
+      });
+      return out;
+    }
+
+    // ---- unit helpers ----
+    const cInfo = (u) => (classes && classes[u.base]) || null;
+    const usableTypes = (u) => { const c = cInfo(u); return c ? (u.promoted ? c.promotion.weapons : c.weapons) : []; };
+    const canUse = (u, w) => w && w.might !== undefined && usableTypes(u).includes(w.type);
+    function eqW(u) {
+      const it = u.inv[u.eq], w = it && ALL[it.name];
+      return canUse(u, w) ? { name: it.name, ...w } : null;
+    }
+    const spd = (u, w) => u.stats.spd - Math.max(0, (w ? w.weight : 0) - u.stats.con);   // Con reduces weapon weight
+    const kind = (w) => (w.type === "Tome" ? TOME_KIND[w.name] : w.type);
+    function tri(w, o) {
+      if (!w || !o) return 0;
+      const a = kind(w), b = kind(o);
+      return BEATS[a] === b ? 2 : BEATS[b] === a ? -2 : 0;
+    }
+
+    // ---- panels ----
+    function skeleton(s, label) {
+      $(s).innerHTML = `<h2>${label}</h2>
+        <textarea id="${s}-stats" placeholder="Stats code: Alder | Mercenary | 1 | 18 5 1 6 6 5 4 1 6 | 70 45 10 50 45 40 30 20 0"></textarea>
+        <textarea id="${s}-inv" placeholder="Inventory code: Alder | Iron Sword (17), Javelin (12)"></textarea>
+        <div class="sum" id="${s}-sum"></div>
+        <div class="ctl">
+          <label>HP <input id="${s}-hp" type="number" min="0"></label>
+          <button id="${s}-eq">Equip weapon</button>
+          <label><span id="${s}-rl">Weapon</span> rank <select id="${s}-rank">${opts(["E", "D", "C", "B", "A", "S"])}</select></label>
+          <button id="${s}-sb">Supports</button>
+        </div>
+        <div class="sup" id="${s}-sup" hidden>
+          ${[0, 1, 2].map(() => `<div><select>${opts(EL)}</select> <select>${opts(RK)}</select></div>`).join("")}
+          <small>Not applied to damage yet</small>
+        </div>
+        <div class="terr" id="${s}-terr" hidden>Terrain: None</div>
+        <div class="zone l" id="${s}-zl"></div><div class="zone r" id="${s}-zr"></div>`;
+      $(`${s}-stats`).oninput = () => loadStats(s);
+      $(`${s}-inv`).oninput = () => loadInv(s);
+      $(`${s}-hp`).oninput = () => { U[s].hp = Math.max(0, Number($(`${s}-hp`).value) || 0); show(s); };
+      $(`${s}-sb`).onclick = () => ($(`${s}-sup`).hidden = !$(`${s}-sup`).hidden);
+      $(`${s}-eq`).onclick = () => equip(s);
+      show(s);
+    }
+
+    function show(s) {
+      const u = U[s], w = u.stats && eqW(u), c = cInfo(u);
+      const usable = u.stats ? u.inv.some((it) => canUse(u, ALL[it.name])) : false;
+      $(`${s}-sum`).innerHTML = !u.stats ? "Paste a stats code above." : `
+        <b>${esc(u.name)}</b> &middot; ${esc(u.base)}${u.promoted ? " (promoted)" : ""} &middot; Lv ${u.level}${c ? " &middot; " + esc(c.moveType) : ""}
+        <div class="hpbar"><i style="width:${u.max ? Math.min(100, (u.hp / u.max) * 100) : 0}%"></i></div>HP ${u.hp} / ${u.max}
+        <div class="st">${STATS.slice(1).map((k) => `<span>${k.toUpperCase()} ${u.stats[k]}</span>`).join("")}</div>
+        <div>Weapon: ${w ? `<b>${esc(w.name)}</b> (${w.type}, Mt ${w.might}, Wt ${w.weight})` : usable ? "none equipped" : "no usable weapon in inventory"}</div>`;
+      $(`${s}-rl`).textContent = w ? w.type : "Weapon";
+      $(s).classList.toggle("dead", !!u.stats && u.hp <= 0);
+    }
+
+    function loadStats(s) {
+      const u = U[s], p = $(`${s}-stats`).value.split("|").map(clean);
+      const nums = (p[3] || "").split(/\s+/).map(Number);
+      if (p.length < 5 || nums.length !== STATS.length || nums.some(isNaN)) { u.stats = null; return show(s); }
+      const parts = p[1].split(">").map(clean);                  // "Mercenary" or "Mercenary > Hero"
+      Object.assign(u, {
+        name: p[0], base: parts[0], promoted: parts.length > 1, level: parseInt(p[2].replace(/\D/g, "")) || 1,
+        stats: Object.fromEntries(STATS.map((k, i) => [k, nums[i]])), eq: -1,
+      });
+      u.max = u.stats.hp; u.hp = u.max; $(`${s}-hp`).value = u.hp;
+      show(s);
+    }
+
+    function loadInv(s) {
+      const text = $(`${s}-inv`).value, u = U[s];
+      const body = text.includes("|") ? text.slice(text.indexOf("|") + 1) : text;
+      u.inv = body.split(",").map(clean).filter(Boolean).map((tok) => {
+        const m = tok.match(/^(.*?)\s*\((\d+)\)$/), raw = clean(m ? m[1] : tok);
+        const key = Object.keys(ALL).find((n) => n.toLowerCase() === raw.toLowerCase());
+        return key ? { name: key, uses: m ? Number(m[2]) : ALL[key].durability } : null;
+      }).filter(Boolean);
+      u.eq = -1; show(s);
+    }
+
+    function equip(s) {                          // cycles through the weapons this unit's class can actually use
+      const u = U[s];
+      if (!u.stats) return say("Load the stats code first.");
+      const ok = u.inv.map((it, i) => (canUse(u, ALL[it.name]) ? i : -1)).filter((i) => i >= 0);
+      if (!ok.length) { u.eq = -1; show(s); return say(`${u.name} can't use anything in this inventory.`); }
+      u.eq = ok[(ok.indexOf(u.eq) + 1) % ok.length];
+      say(""); show(s);
+    }
+
+    // ---- damage ----
+    function calc(a, d, dIsPlayer) {
+      const wa = eqW(a), wd = eqW(d), mag = wa.type === "Tome";
+      const eff = (EFFECTIVE[wa.name] || []).includes((cInfo(d) || {}).moveType);
+      const mt = eff ? wa.might * 3 : wa.might;
+      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(a), rA = rankBonus(a);
+      const sD = mag ? d.stats.res : d.stats.def, tD = tri(wd, wa), spD = dIsPlayer ? supportBonus(d) : 0, rD = rankBonus(d);
+      const atk = sA + mt + tA + spA + rA, def = sD + tD + spD + rD;
+      return { wa, mag, eff, mt, sA, tA, spA, rA, atk, sD, tD, spD, rD, def, dmg: Math.max(1, atk - def) };
+    }
+
+    // one strike: chips pop in left to right (attack, then defense, then result), then the red number lands
+    async function strike(as, ds, k, n) {
+      const a = U[as], d = U[ds], r = calc(a, d, ds === "p");
+      $("strip").innerHTML = `<div class="hdr">${esc(a.name)} attacks ${esc(d.name)} with ${esc(r.wa.name)} (strike ${k} of ${n})</div>
+        <div class="crow" id="r1"></div><div class="crow" id="r2"></div><div class="crow" id="r3"></div>`;
+      const add = async (row, label, val, cls) => {
+        const c = document.createElement("span");
+        c.className = "chip " + cls; c.innerHTML = `<small>${label}</small>${val}`;
+        $(row).appendChild(c); await sleep(290);
+      };
+      await add("r1", r.mag ? "MAG" : "STR", r.sA, "a");
+      await add("r1", r.eff ? "MIGHT x3!" : "MIGHT", r.mt, r.eff ? "gold" : "a");
+      await add("r1", "TRI", sg(r.tA), "t");
+      await add("r1", "SUPPORT", sg(r.spA), "a");
+      await add("r1", "RANK", sg(r.rA), "a");
+      await add("r1", "ATTACK", r.atk, "a tot");
+      await add("r2", r.mag ? "RES" : "DEF", r.sD, "d");
+      await add("r2", "TRI", sg(r.tD), "t");
+      await add("r2", "SUPPORT", sg(r.spD), "d");
+      await add("r2", "RANK", sg(r.rD), "d");
+      await add("r2", "DEFENSE", r.def, "d tot");
+      await add("r3", `${r.atk} - ${r.def}${r.atk - r.def < 1 ? " (min 1)" : ""}`, "= " + r.dmg, "res");
+
+      const z = $(`${ds}-z${ds === init ? "l" : "r"}`);        // left side for the initiator, right side for the defender
+      const pop = document.createElement("div");
+      pop.className = "pop"; z.appendChild(pop);
+      const stepBy = Math.max(1, Math.ceil(r.dmg / 12));
+      for (let v = 1; v < r.dmg; v += stepBy) { pop.textContent = "-" + v; await sleep(25); }
+      pop.textContent = "-" + r.dmg;
+      d.hp = Math.max(0, d.hp - r.dmg); $(`${ds}-hp`).value = d.hp; show(ds);
+      $(ds).classList.add("shake"); setTimeout(() => $(ds).classList.remove("shake"), 400);
+      setTimeout(() => pop.remove(), 1500);
+      await sleep(900);
+      return d.hp <= 0;
+    }
+
+    async function fight() {
+      if (busy) return;
+      const as = init, ds = as === "p" ? "e" : "p", A = U[as], D = U[ds];
+      if (!A.stats || !D.stats) return say("Load both units' stats codes first.");
+      const wa = eqW(A), wd = eqW(D);
+      if (!wa) return say(`${A.name} has no usable weapon equipped. Press its Equip button.`);
+      if (A.hp <= 0 || D.hp <= 0) return say("Both units need HP above 0.");
+      const dbl = (x, wx, y, wy) => spd(x, wx) > spd(y, wy) + 4;         // Atk Spd more than 4 above the enemy's
+      const seq = [[as, ds]];
+      if (wd) seq.push([ds, as]);                                         // counterattack
+      if (dbl(A, wa, D, wd)) seq.push([as, ds]);
+      if (wd && dbl(D, wd, A, wa)) seq.push([ds, as]);
+      busy = true; $("fight").disabled = true; say("");
+      for (let k = 0; k < seq.length; k++) if (await strike(seq[k][0], seq[k][1], k + 1, seq.length)) break;
+      busy = false; $("fight").disabled = false;
+    }
+
+    // ---- top bar ----
+    const paintInit = () => {
+      $("p").classList.toggle("init", init === "p"); $("e").classList.toggle("init", init === "e");
+      $("who").textContent = "Initiating: " + (init === "p" ? "Player" : "Enemy");
+    };
+    $("who").onclick = () => { init = init === "p" ? "e" : "p"; paintInit(); };
+    $("terrBtn").onclick = () => {
+      const on = $("terrBtn").textContent === "Show terrain";
+      $("terrBtn").textContent = on ? "Hide terrain" : "Show terrain";
+      ["p", "e"].forEach((s) => ($(`${s}-terr`).hidden = !on));
+    };
+    $("fight").onclick = fight;
+
+    skeleton("p", "Player"); skeleton("e", "Enemy"); paintInit();
+    loadData().then((d) => {
+      classes = d.classes || {}; ALL = { ...(d.weapons || {}), ...(d.items || {}) };
+      ["p", "e"].forEach((s) => { loadStats(s); loadInv(s); });
+    }).catch(() => say("Couldn't load data.html. Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
+  </script>
+</body>
+</html>
