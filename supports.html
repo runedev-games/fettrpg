@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FE TTRPG Support Data</title>
+</head>
+<body>
+<p>Support data file. Other pages read the JSON block below. Hit, eva and meva are percentages. Atk and def are flat amounts (they can be fractions).</p>
+
+<script type="application/json" id="supports">
+{
+  "Fire": { "C": {"atk": 0.5, "hit": 0, "hitFlat": 0}, "B": {"atk": 1, "hit": 2.5, "hitFlat": 0.5}, "A": {"atk": 1.5, "hit": 5, "hitFlat": 1} },
+  "Water": { "C": {"def": 0.5, "atk": 0}, "B": {"def": 1, "atk": 0.5}, "A": {"def": 1.5, "atk": 1} },
+  "Thunder": { "C": {"eva": 2.5, "def": 0}, "B": {"eva": 5, "def": 0.5}, "A": {"eva": 5, "def": 1} },
+  "Wind": { "C": {"meva": 2.5, "hit": 0}, "B": {"meva": 5, "hit": 2.5}, "A": {"meva": 5, "hit": 5} },
+  "Earth": { "C": {"def": 1}, "B": {"def": 1.5}, "A": {"def": 2} },
+  "Ice": { "C": {"eva": 2.5, "hit": 0}, "B": {"eva": 5, "hit": 2.5}, "A": {"eva": 5, "hit": 5} },
+  "Light": { "C": {"hit": 2.5, "def": 0}, "B": {"hit": 5, "def": 0.5}, "A": {"hit": 5, "def": 1} },
+  "Dark": { "C": {"meva": 2.5, "atk": 0}, "B": {"meva": 5, "atk": 0.5}, "A": {"meva": 5, "atk": 1} }
+}
+</script>
+
+</body>
+</html>
