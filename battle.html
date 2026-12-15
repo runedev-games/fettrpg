@@ -81,7 +81,15 @@
     const BEATS = { Sword: "Axe", Axe: "Lance", Lance: "Sword", Anima: "Light", Light: "Dark", Dark: "Anima" };   // weapon triangle
     // data.html doesn't say which tomes are Anima/Light/Dark yet, so only these are mapped for now
     const TOME_KIND = { Fire: "Anima", Thunder: "Anima", Elfire: "Anima", Thoron: "Anima", Excalibur: "Anima", Fimbulvetr: "Anima" };
-    const EFFECTIVE = { Armorslayer: ["Armored"], Ridersbane: ["Cavalry"] };      // weapon -> move types it's effective against (x3 Might)
+    const EFFECTIVE = {                // weapon -> move types it's effective against (x3 Might); every Bow is also effective against Fliers
+      Armorslayer: ["Armored"], Hammer: ["Armored"], "Heavy Spear": ["Armored"],
+      Ridersbane: ["Cavalry"], Zanbato: ["Cavalry"], Poleax: ["Cavalry"],
+      Shaver: ["Flier"], Excalibur: ["Flier"],
+    };
+    const isEffective = (w, target) => {
+      const mt = (cInfo(target) || {}).moveType;
+      return (EFFECTIVE[w.name] || []).includes(mt) || (w.type === "Bow" && mt === "Flier");
+    };
     let SUP = {};                      // from supports.html
     // adds up the atk (when striking) or def (when defending) from the 3 support rows the GM filled in for this unit
     function supportBonus(s, role) {
@@ -92,7 +100,11 @@
       });
       return total;
     }
-    const rankBonus = () => 0;         // weapon rank isn't applied yet
+    const RANK = {                     // hit, evasion and crit are percent points
+      E: { hit: 0, eva: 0, crit: 0, atk: 0 }, D: { hit: 2, eva: 1, crit: 1, atk: 0 }, C: { hit: 4, eva: 2, crit: 2, atk: 1 },
+      B: { hit: 6, eva: 3, crit: 3, atk: 1 }, A: { hit: 8, eva: 4, crit: 4, atk: 2 }, S: { hit: 10, eva: 5, crit: 5, atk: 2 },
+    };
+    const rankOf = (s, w) => (w && RANK[$(`${s}-rank`).value]) || RANK.E;
     const affinityBonus = () => 0;     // map affinity: blank for now
     const terrainBonus = () => 0;      // terrain: none for now
     const EL = ["None", "Fire", "Ice", "Thunder", "Wind", "Water", "Earth", "Light", "Dark"], RK = ["None", "C", "B", "A"];
@@ -210,13 +222,13 @@
     // ---- damage ----
     function calc(as, ds) {
       const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = wa.type === "Tome";
-      const eff = (EFFECTIVE[wa.name] || []).includes((cInfo(d) || {}).moveType);
+      const eff = isEffective(wa, d);
       const mt = eff ? wa.might * 3 : wa.might;
-      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "atk"), rA = rankBonus(a);   // triangle only counts for the striker
-      const sD = mag ? d.stats.res : d.stats.def, spD = ds === "p" ? supportBonus(ds, "def") : 0, rD = rankBonus(d);    // supports only count for the player when defending
-      const atkRaw = sA + mt + tA + spA + rA, defRaw = sD + spD + rD;
+      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "atk"), rA = rankOf(as, wa).atk;   // triangle only counts for the striker
+      const sD = mag ? d.stats.res : d.stats.def, spD = ds === "p" ? supportBonus(ds, "def") : 0;    // supports only count for the player when defending
+      const atkRaw = sA + mt + tA + spA + rA, defRaw = sD + spD;
       const atk = Math.floor(atkRaw), def = Math.floor(defRaw);                                                          // fractions from supports are rounded down
-      return { wa, mag, eff, mt, sA, tA, spA, rA, atk, atkRaw, sD, spD, rD, def, defRaw, dmg: Math.max(1, atk - def) };
+      return { wa, mag, eff, mt, sA, tA, spA, rA, atk, atkRaw, sD, spD, def, defRaw, dmg: Math.max(1, atk - def) };
     }
 
     const fmt = (x) => Math.round(x * 10) / 10;
@@ -224,9 +236,9 @@
     // hit and crit chances in percent. Only shown after the attack popups, never before the fight.
     function chances(as, ds) {
       const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = wa.type === "Tome", t = tri(wa, wd);
-      const hit = wa.acc + a.stats.skl * 2 + rankBonus(a) + (t > 0 ? 15 : t < 0 ? -15 : 0) + supportBonus(as, "hit") + affinityBonus() + a.stats.lck / 2;
-      const eva = spd(d, wd) * 2 + d.stats.lck + (mag ? 0 : terrainBonus(d)) + supportBonus(ds, mag ? "meva" : "eva");
-      const crit = wa.crit + a.stats.skl / 2 + rankBonus(a);
+      const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + (t > 0 ? 15 : t < 0 ? -15 : 0) + supportBonus(as, "hit") + affinityBonus() + a.stats.lck / 2;
+      const eva = spd(d, wd) * 2 + d.stats.lck + (mag ? 0 : terrainBonus(d)) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "meva" : "eva");
+      const crit = Math.floor(wa.crit + a.stats.skl / 2 + rankOf(as, wa).crit);     // crit chance is always a whole number, rounded down
       return { hit: clamp(hit - eva), crit: clamp(crit) };
     }
 
@@ -269,7 +281,6 @@
 
       await add("r2", r.mag ? "RES" : "DEF", r.sD, "d");
       await add("r2", "SUPPORT", sg(r.spD), "d");
-      await add("r2", "RANK", sg(r.rD), "d");
       await add("r2", r.defRaw !== r.def ? "DEFENSE (rounded down)" : "DEFENSE", r.def, "d tot");
       const dmg = Math.max(1, atk - r.def);
       await add("r3", `${atk} - ${r.def}${atk - r.def < 1 ? " (min 1)" : ""}`, "= " + dmg, "res");
