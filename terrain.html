@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FE TTRPG Terrain Data</title>
+</head>
+<body>
+<p>Terrain data file. Only terrain that affects combat is listed (pages add their own "None" option). Avoid is a percentage, def is a flat amount, and recovery is the percent of HP restored per turn.</p>
+
+<script type="application/json" id="terrain">
+{
+  "Forest": {"def": 1, "avoid": 20},
+  "Mountain": {"def": 1, "avoid": 30, "note": "Cavalry cannot cross it"},
+  "Peak": {"def": 2, "avoid": 40, "note": "Only fliers can fly over it"},
+  "Fort": {"def": 2, "avoid": 20, "recovery": 20},
+  "Gate": {"def": 2, "avoid": 20, "recovery": 10},
+  "Lake": {"avoid": 10},
+  "Sea": {"avoid": 10},
+  "Sand": {"avoid": 5},
+  "Pillar": {"def": 1, "avoid": 20},
+  "Throne": {"def": 2, "avoid": 20, "recovery": 20}
+}
+</script>
+
+</body>
+</html>
