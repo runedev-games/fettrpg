@@ -6,7 +6,7 @@
   <title>FE TTRPG Battle</title>
   <style>
     :root { color-scheme: light dark; --line: #8886; }
-    body { font-family: system-ui, sans-serif; margin: 1rem; max-width: 980px; }
+    body { font-family: system-ui, sans-serif; margin: 1rem auto; max-width: 1200px; padding: 0 1rem; }
     button, select, input, textarea { font: inherit; }
     button { cursor: pointer; padding: .4rem .8rem; }
     button:disabled { cursor: not-allowed; }
@@ -37,7 +37,7 @@
     }
     .shake { animation: shake .4s; }
     @keyframes shake { 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
-    #strip { min-height: 10rem; margin: .7rem 0; padding: .6rem; border-radius: 12px; background: #1b1f3a; color: #fff; text-align: center; }
+    #strip { min-height: 17rem; margin: .8rem auto; max-width: 800px; padding: .6rem; border-radius: 12px; background: #1b1f3a; color: #fff; text-align: center; }
     .hdr { opacity: .8; font-size: .9rem; margin-bottom: .3rem; }
     .crow { display: flex; gap: .4rem; justify-content: center; align-items: center; flex-wrap: wrap; margin: .3rem 0; min-height: 2.6rem; }
     .chip { display: inline-flex; gap: .35rem; align-items: baseline; padding: .25rem .6rem; border-radius: 8px; font-weight: 800; font-size: 1.1rem; animation: chip .35s cubic-bezier(.2, 1.6, .4, 1) both; }
@@ -45,6 +45,19 @@
     .chip.a { background: #e0902b; } .chip.d { background: #3b7be0; } .chip.t { background: #7a49d6; } .chip.gold { background: #d4a60d; color: #222; }
     .chip.tot { font-size: 1.5rem; box-shadow: 0 0 14px #ffffff88; }
     .chip.res { font-size: 1.7rem; background: #d62f2f; box-shadow: 0 0 16px #ff6b6b; }
+    .units { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 760px) { .units { grid-template-columns: 1fr; } }
+    .roll { display: flex; flex-direction: column; align-items: center; gap: .15rem; }
+    .roll small { font-size: .8rem; opacity: .85; }
+    .rdie { width: 66px; height: 66px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 1.5rem;
+      background: #fff; color: #222; transition: background .25s, color .25s; animation: rollspin .45s linear infinite;
+      clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%); }
+    .rdie.done { animation: none; color: #fff; }
+    .rdie.hit { background: #3b7be0; } .rdie.miss { background: #d62f2f; }
+    .rdie.crit { background: #d4a60d; color: #222; } .rdie.nocrit { background: #6a6a7a; }
+    .mid { font-size: 2rem; font-weight: 900; margin-left: .6rem; animation: chip .4s cubic-bezier(.2, 1.6, .4, 1) both; }
+    .mid.hit { color: #6fb1ff; } .mid.miss { color: #ff6b6b; } .mid.crit { color: #ffd24a; }
+    @keyframes rollspin { to { transform: rotate(360deg); } }
     @keyframes chip { 0% { transform: scale(0) rotate(-14deg); opacity: 0; } 60% { transform: scale(1.35) rotate(5deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
   </style>
 </head>
@@ -57,9 +70,11 @@
     <span id="msg"></span>
   </div>
 
-  <div class="unit init" id="p"></div>
+  <div class="units">
+    <div class="unit init" id="p"></div>
+    <div class="unit" id="e"></div>
+  </div>
   <div id="strip"><div class="hdr">Load both units, equip weapons, then press Fight!</div></div>
-  <div class="unit" id="e"></div>
 
   <script>
     const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
@@ -78,6 +93,8 @@
       return total;
     }
     const rankBonus = () => 0;         // weapon rank isn't applied yet
+    const affinityBonus = () => 0;     // map affinity: blank for now
+    const terrainBonus = () => 0;      // terrain: none for now
     const EL = ["None", "Fire", "Ice", "Thunder", "Wind", "Water", "Earth", "Light", "Dark"], RK = ["None", "C", "B", "A"];
 
     const $ = (id) => document.getElementById(id);
@@ -111,7 +128,7 @@
       const it = u.inv[u.eq], w = it && ALL[it.name];
       return canUse(u, w) ? { name: it.name, ...w } : null;
     }
-    const spd = (u, w) => u.stats.spd - Math.max(0, (w ? w.weight : 0) - u.stats.con);   // Con reduces weapon weight
+    const spd = (u, w) => Math.max(0, u.stats.spd - Math.max(0, (w ? w.weight : 0) - u.stats.con));   // Con reduces weapon weight
     const kind = (w) => (w.type === "Tome" ? TOME_KIND[w.name] : w.type);
     function tri(w, o) {
       if (!w || !o) return 0;
@@ -202,11 +219,37 @@
       return { wa, mag, eff, mt, sA, tA, spA, rA, atk, atkRaw, sD, spD, rD, def, defRaw, dmg: Math.max(1, atk - def) };
     }
 
-    // one strike: chips pop in left to right (attack, then defense, then result), then the red number lands
+    const fmt = (x) => Math.round(x * 10) / 10;
+    const clamp = (x) => Math.max(0, Math.min(100, x));
+    // hit and crit chances in percent. Only shown after the attack popups, never before the fight.
+    function chances(as, ds) {
+      const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = wa.type === "Tome", t = tri(wa, wd);
+      const hit = wa.acc + a.stats.skl * 2 + rankBonus(a) + (t > 0 ? 15 : t < 0 ? -15 : 0) + supportBonus(as, "hit") + affinityBonus() + a.stats.lck / 2;
+      const eva = spd(d, wd) * 2 + d.stats.lck + (mag ? 0 : terrainBonus(d)) + supportBonus(ds, mag ? "meva" : "eva");
+      const crit = wa.crit + a.stats.skl / 2 + rankBonus(a);
+      return { hit: clamp(hit - eva), crit: clamp(crit) };
+    }
+
+    // rolls a d100 in the popup: white while it spins, then the result color. Returns true if the roll was within the chance.
+    async function roll(row, label, chance, winCls, loseCls, winText, loseText) {
+      const wrap = document.createElement("div"), die = document.createElement("div"), cap = document.createElement("small");
+      wrap.className = "roll"; die.className = "rdie"; die.textContent = "?"; cap.textContent = `${label} ${fmt(chance)}%`;
+      wrap.appendChild(die); wrap.appendChild(cap); $(row).appendChild(wrap);
+      for (let i = 0; i < 12; i++) { die.textContent = 1 + Math.floor(Math.random() * 100); await sleep(55); }
+      const n = 1 + Math.floor(Math.random() * 100), won = n <= chance;
+      die.textContent = n; die.classList.add("done", won ? winCls : loseCls);
+      const txt = won ? winText : loseText;
+      if (txt) { const m = document.createElement("span"); m.className = "mid " + (won ? winCls : loseCls); m.textContent = txt; $(row).appendChild(m); }
+      await sleep(750);
+      return won;
+    }
+
+    // one strike: attack chips, then the hit roll, then the crit roll, then defense, then the red number lands
     async function strike(as, ds, k, n) {
-      const a = U[as], d = U[ds], r = calc(as, ds);
+      const a = U[as], d = U[ds], r = calc(as, ds), ch = chances(as, ds);
       $("strip").innerHTML = `<div class="hdr">${esc(a.name)} attacks ${esc(d.name)} with ${esc(r.wa.name)} (strike ${k} of ${n})</div>
-        <div class="crow" id="r1"></div><div class="crow" id="r2"></div><div class="crow" id="r3"></div>`;
+        <div class="crow" id="r1"></div><div class="crow" id="rh"></div><div class="crow" id="rc"></div>
+        <div class="crow" id="r2"></div><div class="crow" id="r3"></div>`;
       const add = async (row, label, val, cls) => {
         const c = document.createElement("span");
         c.className = "chip " + cls; c.innerHTML = `<small>${label}</small>${val}`;
@@ -218,19 +261,26 @@
       await add("r1", "SUPPORT", sg(r.spA), "a");
       await add("r1", "RANK", sg(r.rA), "a");
       await add("r1", r.atkRaw !== r.atk ? "ATTACK (rounded down)" : "ATTACK", r.atk, "a tot");
+
+      if (!(await roll("rh", "HIT", ch.hit, "hit", "miss", "HIT!", "MISS"))) { await sleep(400); return false; }   // a miss ends this strike
+      const crit = await roll("rc", "CRIT", ch.crit, "crit", "nocrit", "CRIT!", "");
+      let atk = r.atk;
+      if (crit) { atk = r.atk * 3; await add("r1", "CRIT x3", atk, "gold tot"); }                                  // tripled before defense
+
       await add("r2", r.mag ? "RES" : "DEF", r.sD, "d");
       await add("r2", "SUPPORT", sg(r.spD), "d");
       await add("r2", "RANK", sg(r.rD), "d");
       await add("r2", r.defRaw !== r.def ? "DEFENSE (rounded down)" : "DEFENSE", r.def, "d tot");
-      await add("r3", `${r.atk} - ${r.def}${r.atk - r.def < 1 ? " (min 1)" : ""}`, "= " + r.dmg, "res");
+      const dmg = Math.max(1, atk - r.def);
+      await add("r3", `${atk} - ${r.def}${atk - r.def < 1 ? " (min 1)" : ""}`, "= " + dmg, "res");
 
       const z = $(`${ds}-z${ds === init ? "l" : "r"}`);        // left side for the initiator, right side for the defender
       const pop = document.createElement("div");
       pop.className = "pop"; z.appendChild(pop);
-      const stepBy = Math.max(1, Math.ceil(r.dmg / 12));
-      for (let v = 1; v < r.dmg; v += stepBy) { pop.textContent = "-" + v; await sleep(25); }
-      pop.textContent = "-" + r.dmg;
-      d.hp = Math.max(0, d.hp - r.dmg); $(`${ds}-hp`).value = d.hp; show(ds);
+      const stepBy = Math.max(1, Math.ceil(dmg / 12));
+      for (let v = 1; v < dmg; v += stepBy) { pop.textContent = "-" + v; await sleep(25); }
+      pop.textContent = "-" + dmg;
+      d.hp = Math.max(0, d.hp - dmg); $(`${ds}-hp`).value = d.hp; show(ds);
       $(ds).classList.add("shake"); setTimeout(() => $(ds).classList.remove("shake"), 400);
       setTimeout(() => pop.remove(), 1500);
       await sleep(900);
