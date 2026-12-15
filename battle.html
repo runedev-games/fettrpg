@@ -79,17 +79,8 @@
   <script>
     const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
     const BEATS = { Sword: "Axe", Axe: "Lance", Lance: "Sword", Anima: "Light", Light: "Dark", Dark: "Anima" };   // weapon triangle
-    // data.html doesn't say which tomes are Anima/Light/Dark yet, so only these are mapped for now
-    const TOME_KIND = { Fire: "Anima", Thunder: "Anima", Elfire: "Anima", Thoron: "Anima", Excalibur: "Anima", Fimbulvetr: "Anima" };
-    const EFFECTIVE = {                // weapon -> move types it's effective against (x3 Might); every Bow is also effective against Fliers
-      Armorslayer: ["Armored"], Hammer: ["Armored"], "Heavy Spear": ["Armored"],
-      Ridersbane: ["Cavalry"], Zanbato: ["Cavalry"], Poleax: ["Cavalry"],
-      Shaver: ["Flier"], Excalibur: ["Flier"],
-    };
-    const isEffective = (w, target) => {
-      const mt = (cInfo(target) || {}).moveType;
-      return (EFFECTIVE[w.name] || []).includes(mt) || (w.type === "Bow" && mt === "Flier");
-    };
+    // which weapons are effective ("effective") and which tomes are Anima/Light/Dark ("kind") now both come from data.html
+    const isEffective = (w, target) => (w.effective || []).includes((cInfo(target) || {}).moveType);   // effective = x3 Might
     let SUP = {};                      // from supports.html
     // adds up the atk (when striking) or def (when defending) from the 3 support rows the GM filled in for this unit
     function supportBonus(s, role) {
@@ -106,7 +97,11 @@
     };
     const rankOf = (s, w) => (w && RANK[$(`${s}-rank`).value]) || RANK.E;
     const affinityBonus = () => 0;     // map affinity: blank for now
-    const terrainBonus = () => 0;      // terrain: none for now
+    let TERR = {};                     // from terrain.html; every unit starts on "None"
+    const terrainOf = (s) => {         // terrain listed with only avoid (Lake, Sea, Sand) has no def, so missing values count as 0
+      const t = TERR[$(`${s}-terrsel`).value] || {};
+      return { def: t.def || 0, avoid: t.avoid || 0 };
+    };
     const EL = ["None", "Fire", "Ice", "Thunder", "Wind", "Water", "Earth", "Light", "Dark"], RK = ["None", "C", "B", "A"];
 
     const $ = (id) => document.getElementById(id);
@@ -141,7 +136,7 @@
       return canUse(u, w) ? { name: it.name, ...w } : null;
     }
     const spd = (u, w) => Math.max(0, u.stats.spd - Math.max(0, (w ? w.weight : 0) - u.stats.con));   // Con reduces weapon weight
-    const kind = (w) => (w.type === "Tome" ? TOME_KIND[w.name] : w.type);
+    const kind = (w) => w.kind || w.type;
     function tri(w, o) {
       if (!w || !o) return 0;
       const a = kind(w), b = kind(o);
@@ -164,13 +159,14 @@
           ${[0, 1, 2].map(() => `<div><select>${opts(EL)}</select> <select>${opts(RK)}</select></div>`).join("")}
           <small>For now only atk (striking) and def (defending) are applied</small>
         </div>
-        <div class="terr" id="${s}-terr" hidden>Terrain: None</div>
+        <div class="terr" id="${s}-terr" hidden>Terrain <select id="${s}-terrsel"><option>None</option></select></div>
         <div class="zone l" id="${s}-zl"></div><div class="zone r" id="${s}-zr"></div>`;
       $(`${s}-stats`).oninput = () => loadStats(s);
       $(`${s}-inv`).oninput = () => loadInv(s);
       $(`${s}-hp`).oninput = () => { U[s].hp = Math.max(0, Number($(`${s}-hp`).value) || 0); show(s); };
       $(`${s}-sb`).onclick = () => ($(`${s}-sup`).hidden = !$(`${s}-sup`).hidden);
       $(`${s}-eq`).onclick = () => equip(s);
+      $(`${s}-terrsel`).onchange = () => show(s);
       show(s);
     }
 
@@ -181,7 +177,7 @@
         <b>${esc(u.name)}</b> &middot; ${esc(u.base)}${u.promoted ? " (promoted)" : ""} &middot; Lv ${u.level}${c ? " &middot; " + esc(c.moveType) : ""}
         <div class="hpbar"><i style="width:${u.max ? Math.min(100, (u.hp / u.max) * 100) : 0}%"></i></div>HP ${u.hp} / ${u.max}
         <div class="st">${STATS.slice(1).map((k) => `<span>${k.toUpperCase()} ${u.stats[k]}</span>`).join("")}</div>
-        <div>Weapon: ${w ? `<b>${esc(w.name)}</b> (${w.type}, Mt ${w.might}, Wt ${w.weight})` : usable ? "none equipped" : "no usable weapon in inventory"} &middot; Atk Spd ${spd(u, w)}</div>`;
+        <div>Weapon: ${w ? `<b>${esc(w.name)}</b> (${w.type}, Mt ${w.might}, Wt ${w.weight})` : usable ? "none equipped" : "no usable weapon in inventory"} &middot; Atk Spd ${spd(u, w)}</div>${$(`${s}-terrsel`).value && $(`${s}-terrsel`).value !== "None" ? `<div>Terrain: ${esc($(`${s}-terrsel`).value)}</div>` : ""}`;
       $(`${s}-rl`).textContent = w ? w.type : "Weapon";
       $(s).classList.toggle("dead", !!u.stats && u.hp <= 0);
     }
@@ -225,10 +221,10 @@
       const eff = isEffective(wa, d);
       const mt = eff ? wa.might * 3 : wa.might;
       const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "atk"), rA = rankOf(as, wa).atk;   // triangle only counts for the striker
-      const sD = mag ? d.stats.res : d.stats.def, spD = ds === "p" ? supportBonus(ds, "def") : 0;    // supports only count for the player when defending
-      const atkRaw = sA + mt + tA + spA + rA, defRaw = sD + spD;
+      const sD = mag ? d.stats.res : d.stats.def, spD = ds === "p" ? supportBonus(ds, "def") : 0, tD = mag ? 0 : terrainOf(ds).def;    // supports only count for the player when defending; terrain def only helps against physical attacks
+      const atkRaw = sA + mt + tA + spA + rA, defRaw = sD + spD + tD;
       const atk = Math.floor(atkRaw), def = Math.floor(defRaw);                                                          // fractions from supports are rounded down
-      return { wa, mag, eff, mt, sA, tA, spA, rA, atk, atkRaw, sD, spD, def, defRaw, dmg: Math.max(1, atk - def) };
+      return { wa, mag, eff, mt, sA, tA, spA, rA, atk, atkRaw, sD, spD, tD, def, defRaw, dmg: Math.max(1, atk - def) };
     }
 
     const fmt = (x) => Math.round(x * 10) / 10;
@@ -237,7 +233,7 @@
     function chances(as, ds) {
       const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = wa.type === "Tome", t = tri(wa, wd);
       const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + (t > 0 ? 15 : t < 0 ? -15 : 0) + supportBonus(as, "hit") + affinityBonus() + a.stats.lck / 2;
-      const eva = spd(d, wd) * 2 + d.stats.lck + (mag ? 0 : terrainBonus(d)) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "meva" : "eva");
+      const eva = spd(d, wd) * 2 + d.stats.lck + (mag ? 0 : terrainOf(ds).avoid) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "meva" : "eva");
       const crit = Math.floor(wa.crit + a.stats.skl / 2 + rankOf(as, wa).crit);     // crit chance is always a whole number, rounded down
       return { hit: clamp(hit - eva), crit: clamp(crit) };
     }
@@ -281,6 +277,7 @@
 
       await add("r2", r.mag ? "RES" : "DEF", r.sD, "d");
       await add("r2", "SUPPORT", sg(r.spD), "d");
+      await add("r2", "TERRAIN", sg(r.tD), "d");
       await add("r2", r.defRaw !== r.def ? "DEFENSE (rounded down)" : "DEFENSE", r.def, "d tot");
       const dmg = Math.max(1, atk - r.def);
       await add("r3", `${atk} - ${r.def}${atk - r.def < 1 ? " (min 1)" : ""}`, "= " + dmg, "res");
@@ -335,6 +332,14 @@
     }).catch(() => say("Couldn't load data.html. Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
       loadData("supports.html").then((d) => { SUP = d.supports || {}; })
       .catch(() => say("Couldn't load supports.html, so supports won't be applied."));
+    loadData("terrain.html").then((d) => {
+      TERR = d.terrain || {};
+      ["p", "e"].forEach((s) => {
+        const sel = $(`${s}-terrsel`), keep = sel.value;
+        sel.innerHTML = `<option>None</option>` + Object.keys(TERR).map((n) => `<option>${esc(n)}</option>`).join("");
+        sel.value = keep || "None";
+      });
+    }).catch(() => say("Couldn't load terrain.html, so terrain won't be applied."));
   </script>
 </body>
 </html>
