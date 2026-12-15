@@ -44,6 +44,7 @@
     .chip small { font-size: .65rem; opacity: .85; }
     .chip.a { background: #e0902b; } .chip.d { background: #3b7be0; } .chip.t { background: #7a49d6; } .chip.gold { background: #d4a60d; color: #222; }
     .chip.tot { font-size: 1.5rem; box-shadow: 0 0 14px #ffffff88; }
+    .chip.drain { background: #2fbf71; color: #052; } .chip.poison { background: #8e44ad; }
     .chip.res { font-size: 1.7rem; background: #d62f2f; box-shadow: 0 0 16px #ff6b6b; }
     .units { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     @media (max-width: 760px) { .units { grid-template-columns: 1fr; } }
@@ -257,7 +258,7 @@
       const a = U[as], d = U[ds], r = calc(as, ds), ch = chances(as, ds);
       $("strip").innerHTML = `<div class="hdr">${esc(a.name)} attacks ${esc(d.name)} with ${esc(r.wa.name)} (strike ${k} of ${n})</div>
         <div class="crow" id="r1"></div><div class="crow" id="rh"></div><div class="crow" id="rc"></div>
-        <div class="crow" id="r2"></div><div class="crow" id="r3"></div>`;
+        <div class="crow" id="r2"></div><div class="crow" id="r3"></div><div class="crow" id="r4"></div>`;
       const add = async (row, label, val, cls) => {
         const c = document.createElement("span");
         c.className = "chip " + cls; c.innerHTML = `<small>${label}</small>${val}`;
@@ -285,10 +286,20 @@
       const z = $(`${ds}-z${ds === init ? "l" : "r"}`);        // left side for the initiator, right side for the defender
       const pop = document.createElement("div");
       pop.className = "pop"; z.appendChild(pop);
+      const fx = r.wa.effect || "", drain = /drain/i.test(fx), poison = /poison/i.test(fx);   // text effects from data.html
+      const lost = Math.min(dmg, d.hp);                                                        // HP the target actually loses
+      const note = (cls, text) => {
+        const c = document.createElement("span");
+        c.className = "chip " + cls; c.innerHTML = `<small>${esc(r.wa.name.toUpperCase())}</small>${text}`;
+        $("r4").appendChild(c);
+      };
+      if (drain) note("drain", `Drained ${lost} HP`);
+      if (poison) note("poison", "Poison inflicted!");                                          // shown here only, no status is kept
       const stepBy = Math.max(1, Math.ceil(dmg / 12));
       for (let v = 1; v < dmg; v += stepBy) { pop.textContent = "-" + v; await sleep(25); }
       pop.textContent = "-" + dmg;
       d.hp = Math.max(0, d.hp - dmg); $(`${ds}-hp`).value = d.hp; show(ds);
+      if (drain) { a.hp = Math.min(a.max, a.hp + lost); $(`${as}-hp`).value = a.hp; show(as); }   // healed, up to max HP
       $(ds).classList.add("shake"); setTimeout(() => $(ds).classList.remove("shake"), 400);
       setTimeout(() => pop.remove(), 1500);
       await sleep(900);
