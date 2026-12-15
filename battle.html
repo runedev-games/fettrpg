@@ -67,7 +67,16 @@
     // data.html doesn't say which tomes are Anima/Light/Dark yet, so only these are mapped for now
     const TOME_KIND = { Fire: "Anima", Thunder: "Anima", Elfire: "Anima", Thoron: "Anima", Excalibur: "Anima", Fimbulvetr: "Anima" };
     const EFFECTIVE = { Armorslayer: ["Armored"], Ridersbane: ["Cavalry"] };      // weapon -> move types it's effective against (x3 Might)
-    const supportBonus = () => 0;      // supports aren't applied yet
+    let SUP = {};                      // from supports.html
+    // adds up the atk (when striking) or def (when defending) from the 3 support rows the GM filled in for this unit
+    function supportBonus(s, role) {
+      let total = 0;
+      $(`${s}-sup`).querySelectorAll("div").forEach((row) => {
+        const [el, rk] = row.querySelectorAll("select"), e = SUP[el.value] && SUP[el.value][rk.value];
+        if (e) total += e[role] || 0;
+      });
+      return total;
+    }
     const rankBonus = () => 0;         // weapon rank isn't applied yet
     const EL = ["None", "Fire", "Ice", "Thunder", "Wind", "Water", "Earth", "Light", "Dark"], RK = ["None", "C", "B", "A"];
 
@@ -124,7 +133,7 @@
         </div>
         <div class="sup" id="${s}-sup" hidden>
           ${[0, 1, 2].map(() => `<div><select>${opts(EL)}</select> <select>${opts(RK)}</select></div>`).join("")}
-          <small>Not applied to damage yet</small>
+          <small>For now only atk (striking) and def (defending) are applied</small>
         </div>
         <div class="terr" id="${s}-terr" hidden>Terrain: None</div>
         <div class="zone l" id="${s}-zl"></div><div class="zone r" id="${s}-zr"></div>`;
@@ -143,7 +152,7 @@
         <b>${esc(u.name)}</b> &middot; ${esc(u.base)}${u.promoted ? " (promoted)" : ""} &middot; Lv ${u.level}${c ? " &middot; " + esc(c.moveType) : ""}
         <div class="hpbar"><i style="width:${u.max ? Math.min(100, (u.hp / u.max) * 100) : 0}%"></i></div>HP ${u.hp} / ${u.max}
         <div class="st">${STATS.slice(1).map((k) => `<span>${k.toUpperCase()} ${u.stats[k]}</span>`).join("")}</div>
-        <div>Weapon: ${w ? `<b>${esc(w.name)}</b> (${w.type}, Mt ${w.might}, Wt ${w.weight})` : usable ? "none equipped" : "no usable weapon in inventory"}</div>`;
+        <div>Weapon: ${w ? `<b>${esc(w.name)}</b> (${w.type}, Mt ${w.might}, Wt ${w.weight})` : usable ? "none equipped" : "no usable weapon in inventory"} &middot; Atk Spd ${spd(u, w)}</div>`;
       $(`${s}-rl`).textContent = w ? w.type : "Weapon";
       $(s).classList.toggle("dead", !!u.stats && u.hp <= 0);
     }
@@ -182,19 +191,20 @@
     }
 
     // ---- damage ----
-    function calc(a, d, dIsPlayer) {
-      const wa = eqW(a), wd = eqW(d), mag = wa.type === "Tome";
+    function calc(as, ds) {
+      const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = wa.type === "Tome";
       const eff = (EFFECTIVE[wa.name] || []).includes((cInfo(d) || {}).moveType);
       const mt = eff ? wa.might * 3 : wa.might;
-      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(a), rA = rankBonus(a);
-      const sD = mag ? d.stats.res : d.stats.def, tD = tri(wd, wa), spD = dIsPlayer ? supportBonus(d) : 0, rD = rankBonus(d);
-      const atk = sA + mt + tA + spA + rA, def = sD + tD + spD + rD;
-      return { wa, mag, eff, mt, sA, tA, spA, rA, atk, sD, tD, spD, rD, def, dmg: Math.max(1, atk - def) };
+      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "atk"), rA = rankBonus(a);   // triangle only counts for the striker
+      const sD = mag ? d.stats.res : d.stats.def, spD = ds === "p" ? supportBonus(ds, "def") : 0, rD = rankBonus(d);    // supports only count for the player when defending
+      const atkRaw = sA + mt + tA + spA + rA, defRaw = sD + spD + rD;
+      const atk = Math.floor(atkRaw), def = Math.floor(defRaw);                                                          // fractions from supports are rounded down
+      return { wa, mag, eff, mt, sA, tA, spA, rA, atk, atkRaw, sD, spD, rD, def, defRaw, dmg: Math.max(1, atk - def) };
     }
 
     // one strike: chips pop in left to right (attack, then defense, then result), then the red number lands
     async function strike(as, ds, k, n) {
-      const a = U[as], d = U[ds], r = calc(a, d, ds === "p");
+      const a = U[as], d = U[ds], r = calc(as, ds);
       $("strip").innerHTML = `<div class="hdr">${esc(a.name)} attacks ${esc(d.name)} with ${esc(r.wa.name)} (strike ${k} of ${n})</div>
         <div class="crow" id="r1"></div><div class="crow" id="r2"></div><div class="crow" id="r3"></div>`;
       const add = async (row, label, val, cls) => {
@@ -207,12 +217,11 @@
       await add("r1", "TRI", sg(r.tA), "t");
       await add("r1", "SUPPORT", sg(r.spA), "a");
       await add("r1", "RANK", sg(r.rA), "a");
-      await add("r1", "ATTACK", r.atk, "a tot");
+      await add("r1", r.atkRaw !== r.atk ? "ATTACK (rounded down)" : "ATTACK", r.atk, "a tot");
       await add("r2", r.mag ? "RES" : "DEF", r.sD, "d");
-      await add("r2", "TRI", sg(r.tD), "t");
       await add("r2", "SUPPORT", sg(r.spD), "d");
       await add("r2", "RANK", sg(r.rD), "d");
-      await add("r2", "DEFENSE", r.def, "d tot");
+      await add("r2", r.defRaw !== r.def ? "DEFENSE (rounded down)" : "DEFENSE", r.def, "d tot");
       await add("r3", `${r.atk} - ${r.def}${r.atk - r.def < 1 ? " (min 1)" : ""}`, "= " + r.dmg, "res");
 
       const z = $(`${ds}-z${ds === init ? "l" : "r"}`);        // left side for the initiator, right side for the defender
@@ -263,6 +272,8 @@
       classes = d.classes || {}; ALL = { ...(d.weapons || {}), ...(d.items || {}) };
       ["p", "e"].forEach((s) => { loadStats(s); loadInv(s); });
     }).catch(() => say("Couldn't load data.html. Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
+      loadData("supports.html").then((d) => { SUP = d.supports || {}; })
+      .catch(() => say("Couldn't load supports.html, so supports won't be applied."));
   </script>
 </body>
 </html>
