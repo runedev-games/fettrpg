@@ -67,10 +67,10 @@
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const info = (u) => (classes && classes[u.base]) || null;
-    const promoOf = (u, name) => { const c = info(u); return (c && c.promotions.find((p) => p.name === name)) || null; };
+    const promoOf = (u, name) => { const c = info(u); return (c && (c.promotions || []).find((p) => p.name === name)) || null; };
 
     async function loadData(url = "data.html") {
-      const html = await (await fetch(url, { cache: "no-store" })).text();
+      const html = await (await fetch(url + "?v=" + Date.now(), { cache: "no-store" })).text();
       const doc = new DOMParser().parseFromString(html, "text/html");
       const out = {};
       doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
@@ -117,7 +117,7 @@
         else if (u.level < MIN_LEVEL) label = `Needs Lv ${MIN_LEVEL}`;
         else off = false;
         const picker = c && !u.promotedName
-          ? `<select data-pick="${u.id}"><option value="">Choose a promotion...</option>${c.promotions.map((x) => `<option ${pick === x.name ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`
+          ? `<select data-pick="${u.id}"><option value="">Choose a promotion...</option>${(c.promotions || []).map((x) => `<option ${pick === x.name ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`
           : "";
         const dice = [...STATS, "mov"].map((s) => {
           const val = s === "mov" ? u.move : u.stats[s];
@@ -218,9 +218,9 @@
       if (base.length !== STATS.length || gr.length !== STATS.length || [...base, ...gr].some(isNaN)) return null;
       const parts = p[1].split(">").map((s) => s.trim());       // "Mercenary" or "Mercenary > Hero"
       const cls = parts[parts.length - 1];
-      const promoNames = Object.values(classes).flatMap((c) => c.promotions.map((x) => x.name));
+      const promoNames = Object.values(classes).flatMap((c) => (c.promotions || []).map((x) => x.name));
       const done = parts.length > 1 || (!classes[cls] && promoNames.includes(cls));   // already promoted
-      const bc = classes[parts[0]], bp = bc && done && bc.promotions.find((x) => x.name === cls);
+      const bc = classes[parts[0]], bp = bc && done && (bc.promotions || []).find((x) => x.name === cls);
       const move = p[5] ? parseInt(p[5].replace(/\D/g, "")) : bp ? bp.move : bc ? bc.move : NaN;
       if (isNaN(move)) return null;
       return {
@@ -255,10 +255,13 @@
     };
 
     render();
-    loadData().then((d) => { classes = d.classes || {}; render(); })
-      .catch(() => {
+    loadData().then((d) => {
+      classes = d.classes || {}; render();
+      if (Object.values(classes).some((c) => !c.promotions)) document.getElementById("msg").textContent = "data.html looks like an older copy (it has no promotions list). Re-upload it and refresh.";
+    })
+      .catch((e) => {
         document.getElementById("msg").textContent =
-          "Couldn't load data.html. Keep it in the same folder as this page, and open this page through GitHub Pages or a local server.";
+          "Couldn't load data.html (" + ((e && e.message) || e) + "). Keep it in the same folder as this page, and open this page through GitHub Pages or a local server.";
       });
   </script>
 </body>
