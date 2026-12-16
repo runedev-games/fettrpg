@@ -42,7 +42,9 @@
   <div class="top">
     <label>Name <input id="name" type="text" maxlength="30" placeholder="Character name"></label>
     <label>Class <select id="clsSel" disabled><option>Loading...</option></select></label>
+    <label>Affinity <select id="affSel"><option value="">None</option><option>Fire</option><option>Ice</option><option>Thunder</option><option>Wind</option><option>Water</option><option>Earth</option><option>Light</option><option>Dark</option></select></label>
   </div>
+  <div class="note">Affinity isn't part of the code. It's a reminder to add it to your character doc.</div>
 
   <div id="app"></div>
 
@@ -53,11 +55,11 @@
     const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
     const INFO = {
       hp:  ["HP",  "Hit points"],
-      str: ["Str", "Added to Atk"],
-      mag: ["Mag", "Added to Mag Atk"],
-      skl: ["Skl", "Increases accuracy"],
-      spd: ["Spd", "If > 4 + enemy Spd, double them"],
-      lck: ["Lck", "1/2 is added to boost avoid and crit (slightly increases avoid and crit chance)"],
+      str: ["Str", "Affects physical attack damage"],
+      mag: ["Mag", "Affects magic attack damage and staff recovery"],
+      skl: ["Skl", "Affects hit rate and crit rate"],
+      spd: ["Spd", "Adds to attack speed, which decides doubling attacks"],
+      lck: ["Lck", "Affects hit rate and evade"],
       def: ["Def", "Reduces Atk"],
       res: ["Res", "Reduces Mag Atk"],
       con: ["Con", "Reduces weapon weight"],
@@ -72,7 +74,7 @@
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const zero = () => Object.fromEntries(STATS.map((s) => [s, 0]));
-    const blank = () => ({ name: "", cls: "", stat: zero(), grow: zero() });
+    const blank = () => ({ name: "", cls: "", affinity: "", stat: zero(), grow: zero() });
     const sum = (o) => STATS.reduce((a, s) => a + (o[s] || 0), 0);
 
     let classes = null;
@@ -89,7 +91,7 @@
 
     // ---- read data.html (same folder) ----
     async function loadData(url = "data.html") {
-      const html = await (await fetch(url, { cache: "no-store" })).text();
+      const html = await (await fetch(url + "?v=" + Date.now(), { cache: "no-store" })).text();
       const doc = new DOMParser().parseFromString(html, "text/html");
       const out = {};
       doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
@@ -161,7 +163,7 @@
       const code = codeLine();
       const unspent = [sl > 0 ? `${sl} stat point(s)` : "", gl > 0 ? `${gl}% of growth` : ""].filter(Boolean);
       const info = c
-        ? `${esc(c.moveType)} &middot; Move ${c.move} &middot; ${esc(c.weapons.join(", "))} &middot; promotes to ${esc(c.promotions.map((p) => p.name).join(" / "))}`
+        ? `${esc(c.moveType)} &middot; Move ${c.move} &middot; ${esc(c.weapons.join(", "))} &middot; promotes to ${esc((c.promotions || []).map((p) => p.name).join(" / "))}`
         : (classes ? "Choose a class to see its boosts." : "");
 
       $("app").innerHTML = `
@@ -210,6 +212,8 @@
     });
 
     $("name").value = st.name;
+    $("affSel").value = st.affinity || "";
+    $("affSel").addEventListener("change", () => { st.affinity = $("affSel").value; save(); });
     $("name").addEventListener("input", () => { st.name = $("name").value; save(); render(); });
     $("clsSel").addEventListener("change", () => { st.cls = $("clsSel").value; save(); render(); });
 
@@ -222,7 +226,7 @@
         return;
       }
       st = blank(); save();
-      $("name").value = ""; $("clsSel").value = "";
+      $("name").value = ""; $("clsSel").value = ""; $("affSel").value = "";
       b.dataset.sure = ""; b.textContent = "Reset";
       render(); say("Character cleared.");
     };
@@ -239,7 +243,7 @@
       if (sum(st.grow) < before) say("Your saved growth points were trimmed to fit the new limits.");
       $("clsSel").value = st.cls;
       render();
-    }).catch(() => say("Couldn't load data.html. Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
+    }).catch((e) => say("Couldn't load data.html (" + ((e && e.message) || e) + "). Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
   </script>
 </body>
 </html>
