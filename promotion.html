@@ -6,13 +6,19 @@
   <title>FE TTRPG Promotion</title>
   <style>
     :root { color-scheme: light dark; --line: #8886; --die1: #6b8cff; --die2: #3b4fd6; --gain: #1f9d55; }
-    body { font-family: system-ui, sans-serif; margin: 1.5rem; max-width: 1100px; }
+    body { font-family: system-ui, sans-serif; margin: 1.5rem auto; max-width: 1100px; padding: 0 1rem; }
     textarea { width: 100%; height: 5rem; font-family: monospace; box-sizing: border-box; }
-    button { cursor: pointer; padding: .4rem .9rem; margin: .25rem 0; }
+    button, select { cursor: pointer; padding: .4rem .9rem; margin: .25rem 0; font: inherit; }
+    button:disabled { cursor: not-allowed; }
     #msg { min-height: 1.4rem; margin: .3rem 0 1rem; }
     .unit { border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; margin-bottom: 1rem; }
     .head { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
     .head h2 { margin: 0; font-size: 1.2rem; }
+    .pv { margin-top: .6rem; padding: .6rem .8rem; border: 1px dashed var(--line); border-radius: 8px; line-height: 1.7; }
+    .pv.done { border-style: solid; border-color: var(--gain); }
+    .pill { display: inline-block; padding: 0 .5rem; margin: 0 .25rem .15rem 0; border-radius: 10px; font-weight: 700; font-size: .85rem; background: #8fd3ff; color: #0b2540; }
+    .pill.g { background: #ffc45c; }
+    .new { font-weight: 800; color: var(--gain); }
     .row { display: flex; gap: .5rem; margin-top: .8rem; overflow-x: auto; padding-bottom: .3rem; }
     .stat { width: 62px; flex: 0 0 62px; text-align: center; }
     .label { font-weight: 700; font-size: .85rem; letter-spacing: .05em; }
@@ -25,11 +31,7 @@
     }
     .die.move { --die1: #e0902b; --die2: #b5560f; }
     .die.spin { animation: spin .9s ease-in-out both; }
-    @keyframes spin {
-      0%   { transform: rotate(0) scale(1); }
-      50%  { transform: rotate(360deg) scale(1.2); }
-      100% { transform: rotate(720deg) scale(1); }
-    }
+    @keyframes spin { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(360deg) scale(1.2); } 100% { transform: rotate(720deg) scale(1); } }
     .gain { height: 1.2rem; font-weight: 800; color: var(--gain); }
     .gain.show { animation: pop .4s ease-out; }
     @keyframes pop { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -53,9 +55,11 @@
     const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
     const MIN_LEVEL = 10;
     const KEY = "fe-promo-units-v1";
-    const gains = {};          // unit id -> { stat: amount, mov: 1 } from the last class change
-    let busy = false;          // ignore redraws while the dice spin
-    let classes = null;        // loaded from data.html
+    const gains = {};          // unit id -> { stat: amount, mov: amount } from the last class change (shown under the dice)
+    const last = {};           // unit id -> summary of the last promotion (new class, growths added, weapon types)
+    const sel = {};            // unit id -> the promotion currently picked in the selector
+    let busy = false;
+    let classes = null;
     let units = [];
 
     try { units = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
@@ -63,10 +67,10 @@
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const info = (u) => (classes && classes[u.base]) || null;
+    const promoOf = (u, name) => { const c = info(u); return (c && c.promotions.find((p) => p.name === name)) || null; };
 
-    // ---- read data.html (same folder) ----
     async function loadData(url = "data.html") {
-      const html = await (await fetch(url)).text();
+      const html = await (await fetch(url, { cache: "no-store" })).text();
       const doc = new DOMParser().parseFromString(html, "text/html");
       const out = {};
       doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
@@ -83,16 +87,38 @@
       try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; }
     }
 
+    // pills like "STR +2" or "SPD +10%"
+    const pills = (o, pct, cls = "") => {
+      const e = Object.entries(o).filter(([, v]) => v);
+      return e.length ? e.map(([k, v]) => `<span class="pill ${cls}">${k.toUpperCase()} ${v > 0 ? "+" : ""}${v}${pct ? "%" : ""}</span>`).join("") : "none";
+    };
+
+    // what picking a promotion would change, shown before the button is pressed
+    function preview(u, c, p) {
+      const add = p.weapons.filter((w) => !c.weapons.includes(w));
+      const mv = p.move - c.move;
+      return `<div class="pv"><b>${esc(u.base)} &rarr; ${esc(p.name)}</b>
+        <div>Stat gains: ${pills(p.bonus, false)}</div>
+        <div>Growth rates added: ${pills(p.growth, true, "g")}</div>
+        <div>Weapon types: ${p.weapons.map((w) => (add.includes(w) ? `<span class="new">${w} (new)</span>` : w)).join(", ")}</div>
+        <div>Movement: ${u.move} &rarr; ${u.move + mv}${mv ? ` (+${mv})` : ""} &middot; ${esc(p.moveTypes.join(" + "))}</div></div>`;
+    }
+
     // ---- drawing ----
     function render() {
       if (busy) return;
       document.getElementById("units").innerHTML = units.map((u) => {
-        const c = info(u), g = gains[u.id] || {};
-        let label = "Class change", off = false;
-        if (u.promotedName) { label = "Promoted"; off = true; }
-        else if (!c) { label = classes ? "Unknown class" : "Loading..."; off = true; }
-        else if (u.level < MIN_LEVEL) { label = `Needs Lv ${MIN_LEVEL}`; off = true; }
-        const next = c && !u.promotedName ? ` &rarr; ${esc(c.promotion.name)}` : "";
+        const c = info(u), g = gains[u.id] || {}, l = last[u.id], pick = sel[u.id];
+        const p = pick && promoOf(u, pick);
+        let label = "Promote", off = true;
+        if (u.promotedName) label = "Promoted";
+        else if (!c) label = classes ? "Unknown class" : "Loading...";
+        else if (!p) label = "Choose a promotion";
+        else if (u.level < MIN_LEVEL) label = `Needs Lv ${MIN_LEVEL}`;
+        else off = false;
+        const picker = c && !u.promotedName
+          ? `<select data-pick="${u.id}"><option value="">Choose a promotion...</option>${c.promotions.map((x) => `<option ${pick === x.name ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`
+          : "";
         const dice = [...STATS, "mov"].map((s) => {
           const val = s === "mov" ? u.move : u.stats[s];
           return `
@@ -102,12 +128,18 @@
             <div class="gain ${g[s] ? "show" : ""}">${g[s] ? "+" + g[s] : ""}</div>
           </div>`;
         }).join("");
+        const done = l ? `<div class="pv done"><b>Promoted to ${esc(l.name)}.</b>
+            <div>Growth rates added: ${pills(l.growth, true, "g")}</div>
+            <div>Weapon types now: ${l.weapons.map((w) => (l.added.includes(w) ? `<span class="new">${w} (new)</span>` : w)).join(", ")}</div>
+            <div>Move type: ${esc(l.moveTypes.join(" + "))}</div></div>` : "";
         return `<div class="unit">
           <div class="head">
-            <h2>${esc(u.name)}</h2><span>${esc(classText(u))}${next} &middot; Lv ${u.level}</span>
+            <h2>${esc(u.name)}</h2><span>${esc(classText(u))} &middot; Lv ${u.level}</span>
+            ${picker}
             <button data-pro="${u.id}" ${off ? "disabled" : ""}>${label}</button>
             <button data-rm="${u.id}">Remove</button>
           </div>
+          ${p && !u.promotedName ? preview(u, c, p) : ""}${done}
           <div class="row">${dice}</div>
           <div class="code">
             <input readonly value="${esc(line(u))}">
@@ -116,6 +148,13 @@
         </div>`;
       }).join("");
     }
+
+    // ---- picking a promotion ----
+    document.getElementById("units").addEventListener("change", (e) => {
+      if (!e.target.dataset.pick) return;
+      sel[e.target.dataset.pick] = e.target.value;
+      render();
+    });
 
     // ---- clicks ----
     document.getElementById("units").addEventListener("click", async (e) => {
@@ -136,28 +175,36 @@
           return;
         }
         units = units.filter((u) => u.id !== rm);
-        delete gains[rm]; save(); render();
+        delete gains[rm]; delete last[rm]; delete sel[rm]; save(); render();
         return;
       }
       if (!id || busy) return;
-      const u = units.find((x) => x.id === id), c = u && info(u);
-      if (!u || !c || u.promotedName || u.level < MIN_LEVEL) return;
+      const u = units.find((x) => x.id === id), c = u && info(u), p = u && sel[id] && promoOf(u, sel[id]);
+      if (!u || !c || !p || u.promotedName || u.level < MIN_LEVEL) return;
       busy = true;
       document.querySelectorAll(`.die[data-id="${id}"]`).forEach((d, i) => {
         d.style.animationDelay = i * 60 + "ms";
         d.classList.add("spin");
       });
-      // promotion gains are fixed numbers from data.html, not rolled
+      // stat gains and growth gains are fixed numbers from data.html, not rolled
       gains[id] = {};
       STATS.forEach((s) => {
-        const add = c.promotion.bonus[s] || 0;
+        const add = p.bonus[s] || 0;
         if (add) { u.stats[s] += add; gains[id][s] = add; }
       });
-      u.move += 1; gains[id].mov = 1;
-      u.promotedName = c.promotion.name;
-      u.level = 1;                                        // level resets to 1 after promotion
+      const mv = p.move - c.move;                          // the new class's Mv minus the old class's, so Boots and the like are kept
+      u.move += mv; if (mv) gains[id].mov = mv;
+      const gg = {};
+      STATS.forEach((s) => {
+        const add = p.growth[s] || 0;
+        if (add) { const nv = Math.min(100, u.growth[s] + add); gg[s] = nv - u.growth[s]; u.growth[s] = nv; }
+      });
+      last[id] = { name: p.name, growth: gg, weapons: p.weapons, added: p.weapons.filter((w) => !c.weapons.includes(w)), moveTypes: p.moveTypes };
+      u.promotedName = p.name;
+      u.level = 1;                                         // level resets to 1 after promotion
+      delete sel[id];
       save();
-      await sleep(900 + 60 * (STATS.length + 1) + 100);   // let the spin finish
+      await sleep(900 + 60 * (STATS.length + 1) + 100);    // let the spin finish
       busy = false;
       render();
     });
@@ -170,11 +217,15 @@
       const base = nums(p[3]), gr = nums(p[4]);
       if (base.length !== STATS.length || gr.length !== STATS.length || [...base, ...gr].some(isNaN)) return null;
       const parts = p[1].split(">").map((s) => s.trim());       // "Mercenary" or "Mercenary > Hero"
-      const move = p[5] ? parseInt(p[5].replace(/\D/g, "")) : (classes[parts[0]] ? classes[parts[0]].move : NaN);
+      const cls = parts[parts.length - 1];
+      const promoNames = Object.values(classes).flatMap((c) => c.promotions.map((x) => x.name));
+      const done = parts.length > 1 || (!classes[cls] && promoNames.includes(cls));   // already promoted
+      const bc = classes[parts[0]], bp = bc && done && bc.promotions.find((x) => x.name === cls);
+      const move = p[5] ? parseInt(p[5].replace(/\D/g, "")) : bp ? bp.move : bc ? bc.move : NaN;
       if (isNaN(move)) return null;
       return {
         id: p[0].toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-        name: p[0], base: parts[0], promotedName: parts[1] || null,
+        name: p[0], base: parts[0], promotedName: done ? cls : null,
         level: parseInt(p[2].replace(/\D/g, "")) || 1, move,
         stats:  Object.fromEntries(STATS.map((s, i) => [s, base[i]])),
         growth: Object.fromEntries(STATS.map((s, i) => [s, Math.max(0, Math.min(100, gr[i]))])),
