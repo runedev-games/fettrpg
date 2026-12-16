@@ -98,7 +98,7 @@
       B: { hit: 6, eva: 3, crit: 3, atk: 1 }, A: { hit: 8, eva: 4, crit: 4, atk: 2 }, S: { hit: 10, eva: 5, crit: 5, atk: 2 },
     };
     const rankOf = (s, w) => (w && RANK[$(`${s}-rank`).value]) || RANK.E;
-    const affinityBonus = () => 0;     // map affinity: blank for now
+    const mapOn = (s) => !!$(`${s}-map`).checked;     // map bonus: this unit's affinity matches the map's
     let TERR = {};                     // from terrain.html; every unit starts on "None"
     const terrainOf = (s) => {         // terrain listed with only avoid (Lake, Sea, Sand) has no def, so missing values count as 0
       const t = TERR[$(`${s}-terrsel`).value] || {};
@@ -120,7 +120,7 @@
     const U = { p: mk(), e: mk() };
 
     async function loadData(url = "data.html") {
-      const html = await (await fetch(url, { cache: "no-store" })).text();
+      const html = await (await fetch(url + "?v=" + Date.now(), { cache: "no-store" })).text();
       const doc = new DOMParser().parseFromString(html, "text/html");
       const out = {};
       doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
@@ -132,7 +132,7 @@
     // ---- unit helpers ----
     const cInfo = (u) => (classes && classes[u.base]) || null;
     // "Mercenary > Hero": the part before > picks the class entry, the part after picks which of its promotions applies
-    const promoOf = (u) => { const c = cInfo(u); return (c && u.promoted && c.promotions.find((p) => p.name === u.promo)) || null; };
+    const promoOf = (u) => { const c = cInfo(u); return (c && u.promoted && (c.promotions || []).find((p) => p.name === u.promo)) || null; };
     const typesOf = (u) => { const c = cInfo(u), p = promoOf(u); return p ? p.moveTypes : c ? [c.moveType] : []; };
     const usableTypes = (u) => { const c = cInfo(u), p = promoOf(u); return p ? p.weapons : c ? c.weapons : []; };
     const canUse = (u, w) => w && w.might !== undefined && usableTypes(u).includes(w.type);
@@ -159,6 +159,7 @@
           <button id="${s}-eq">Equip weapon</button>
           <label><span id="${s}-rl">Weapon</span> rank <select id="${s}-rank">${opts(["E", "D", "C", "B", "A", "S"])}</select></label>
           <button id="${s}-sb">Supports</button>
+          <label><input type="checkbox" id="${s}-map"> Map bonus</label>
         </div>
         <div class="sup" id="${s}-sup" hidden>
           ${[0, 1, 2].map(() => `<div><select>${opts(EL)}</select> <select>${opts(RK)}</select></div>`).join("")}
@@ -225,11 +226,11 @@
       const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = MAGIC.includes(wa.type);
       const eff = isEffective(wa, d);
       const mt = eff ? wa.might * 3 : wa.might;
-      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "atk"), rA = rankOf(as, wa).atk;   // triangle only counts for the striker
-      const sD = mag ? d.stats.res : d.stats.def, spD = ds === "p" ? supportBonus(ds, "def") : 0, tD = mag ? 0 : terrainOf(ds).def;    // supports only count for the player when defending; terrain def only helps against physical attacks
-      const atkRaw = sA + mt + tA + spA + rA, defRaw = sD + spD + tD;
+      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "atk"), rA = rankOf(as, wa).atk, mA = mapOn(as) ? 1 : 0;   // triangle only counts for the striker
+      const sD = mag ? d.stats.res : d.stats.def, spD = ds === "p" ? supportBonus(ds, "def") : 0, tD = mag ? 0 : terrainOf(ds).def, mD = mapOn(ds) ? 1 : 0;    // supports only count for the player when defending; terrain def only helps against physical attacks
+      const atkRaw = sA + mt + tA + spA + rA + mA, defRaw = sD + spD + tD + mD;
       const atk = Math.floor(atkRaw), def = Math.floor(defRaw);                                                          // fractions from supports are rounded down
-      return { wa, mag, eff, mt, sA, tA, spA, rA, atk, atkRaw, sD, spD, tD, def, defRaw, dmg: Math.max(1, atk - def) };
+      return { wa, mag, eff, mt, sA, tA, spA, rA, mA, atk, atkRaw, sD, spD, tD, mD, def, defRaw, dmg: Math.max(1, atk - def) };
     }
 
     const fmt = (x) => Math.round(x * 10) / 10;
@@ -237,9 +238,9 @@
     // hit and crit chances in percent. Only shown after the attack popups, never before the fight.
     function chances(as, ds) {
       const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = MAGIC.includes(wa.type), t = tri(wa, wd);
-      const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + (t > 0 ? 15 : t < 0 ? -15 : 0) + supportBonus(as, "hit") + affinityBonus() + a.stats.lck / 2;
-      const eva = spd(d, wd) * 2 + d.stats.lck + (mag ? 0 : terrainOf(ds).avoid) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "meva" : "eva");
-      const crit = Math.floor(wa.crit + a.stats.skl / 2 + rankOf(as, wa).crit);     // crit chance is always a whole number, rounded down
+      const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + (t > 0 ? 15 : t < 0 ? -15 : 0) + supportBonus(as, "hit") + (mapOn(as) ? 5 : 0) + a.stats.lck / 2;
+      const eva = spd(d, wd) * 2 + d.stats.lck + (mag ? 0 : terrainOf(ds).avoid) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "meva" : "eva") + (mapOn(ds) ? 5 : 0);
+      const crit = Math.floor(wa.crit + a.stats.skl / 2 + rankOf(as, wa).crit + (mapOn(as) ? 5 : 0));     // crit chance is always a whole number, rounded down
       return { hit: clamp(hit - eva), crit: clamp(crit) };
     }
 
@@ -257,12 +258,12 @@
       return won;
     }
 
-    // one strike: attack chips, then the hit roll, then the crit roll, then defense, then the red number lands
+    // one strike: attack chips, hit roll, defense chips, attack minus defense, THEN the crit roll (x3 on the result), then the red number lands
     async function strike(as, ds, k, n) {
       const a = U[as], d = U[ds], r = calc(as, ds), ch = chances(as, ds);
       $("strip").innerHTML = `<div class="hdr">${esc(a.name)} attacks ${esc(d.name)} with ${esc(r.wa.name)} (strike ${k} of ${n})</div>
-        <div class="crow" id="r1"></div><div class="crow" id="rh"></div><div class="crow" id="rc"></div>
-        <div class="crow" id="r2"></div><div class="crow" id="r3"></div><div class="crow" id="r4"></div>`;
+        <div class="crow" id="r1"></div><div class="crow" id="rh"></div><div class="crow" id="r2"></div>
+        <div class="crow" id="r3"></div><div class="crow" id="rc"></div><div class="crow" id="r4"></div>`;
       const add = async (row, label, val, cls) => {
         const c = document.createElement("span");
         c.className = "chip " + cls; c.innerHTML = `<small>${label}</small>${val}`;
@@ -273,19 +274,21 @@
       await add("r1", "TRI", sg(r.tA), "t");
       await add("r1", "SUPPORT", sg(r.spA), "a");
       await add("r1", "RANK", sg(r.rA), "a");
+      await add("r1", "MAP", sg(r.mA), "a");
       await add("r1", r.atkRaw !== r.atk ? "ATTACK (rounded down)" : "ATTACK", r.atk, "a tot");
 
       if (!(await roll("rh", "HIT", ch.hit, "hit", "miss", "HIT!", "MISS"))) { await sleep(400); return false; }   // a miss ends this strike
-      const crit = await roll("rc", "CRIT", ch.crit, "crit", "nocrit", "CRIT!", "");
-      let atk = r.atk;
-      if (crit) { atk = r.atk * 3; await add("r1", "CRIT x3", atk, "gold tot"); }                                  // tripled before defense
 
       await add("r2", r.mag ? "RES" : "DEF", r.sD, "d");
       await add("r2", "SUPPORT", sg(r.spD), "d");
       await add("r2", "TERRAIN", sg(r.tD), "d");
+      await add("r2", "MAP", sg(r.mD), "d");
       await add("r2", r.defRaw !== r.def ? "DEFENSE (rounded down)" : "DEFENSE", r.def, "d tot");
-      const dmg = Math.max(1, atk - r.def);
-      await add("r3", `${atk} - ${r.def}${atk - r.def < 1 ? " (min 1)" : ""}`, "= " + dmg, "res");
+      let dmg = Math.max(1, r.atk - r.def);
+      await add("r3", `${r.atk} - ${r.def}${r.atk - r.def < 1 ? " (min 1)" : ""}`, "= " + dmg, "res");
+
+      const crit = await roll("rc", "CRIT", ch.crit, "crit", "nocrit", "CRIT!", "");      // rolled after the subtraction
+      if (crit) { dmg *= 3; await add("rc", "CRIT x3", dmg, "gold tot"); }                // tripled after defense: 24 - 10 = 14, x3 = 42
 
       const z = $(`${ds}-z${ds === init ? "l" : "r"}`);        // left side for the initiator, right side for the defender
       const pop = document.createElement("div");
@@ -344,7 +347,8 @@
     loadData().then((d) => {
       classes = d.classes || {}; ALL = { ...(d.weapons || {}), ...(d.items || {}) };
       ["p", "e"].forEach((s) => { loadStats(s); loadInv(s); });
-    }).catch(() => say("Couldn't load data.html. Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
+      if (Object.values(classes).some((c) => !c.promotions)) say("data.html looks like an older copy (it has no promotions list). Re-upload it and refresh.");
+    }).catch((e) => say("Couldn't load data.html (" + ((e && e.message) || e) + "). Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
       loadData("supports.html").then((d) => { SUP = d.supports || {}; })
       .catch(() => say("Couldn't load supports.html, so supports won't be applied."));
     loadData("terrain.html").then((d) => {
