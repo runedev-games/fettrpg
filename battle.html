@@ -46,6 +46,12 @@
     .chip.tot { font-size: 1.5rem; box-shadow: 0 0 14px #ffffff88; }
     .chip.drain { background: #2fbf71; color: #052; } .chip.poison { background: #8e44ad; }
     .chip.res { font-size: 1.7rem; background: #d62f2f; box-shadow: 0 0 16px #ff6b6b; }
+    #result { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; max-width: 800px; margin: .6rem auto; }
+    #result[hidden] { display: none; }
+    #result .side { border: 1px solid var(--line); border-radius: 10px; padding: .6rem .9rem; }
+    #result h3 { margin: 0 0 .3rem; font-size: 1rem; }
+    #result .exp { font-size: 1.5rem; font-weight: 800; color: #2fbf71; }
+    #result .tag { color: #d62f2f; font-weight: 800; }
     .units { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     @media (max-width: 760px) { .units { grid-template-columns: 1fr; } }
     .roll { display: flex; flex-direction: column; align-items: center; gap: .15rem; }
@@ -76,6 +82,7 @@
     <div class="unit" id="e"></div>
   </div>
   <div id="strip"><div class="hdr">Load both units, equip weapons, then press Fight!</div></div>
+  <div id="result" hidden></div>
 
   <script>
     const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
@@ -164,6 +171,7 @@
           <label><span id="${s}-rl">Weapon</span> rank <select id="${s}-rank">${opts(["E", "D", "C", "B", "A", "S"])}</select></label>
           <button id="${s}-sb">Supports</button>
           <label><input type="checkbox" id="${s}-map"> Map bonus</label>
+          <label><input type="checkbox" id="${s}-one"> 1 durability</label>
         </div>
         <div class="sup" id="${s}-sup" hidden>
           ${[0, 1, 2].map(() => `<div><select>${opts(EL)}</select> <select>${opts(RK)}</select></div>`).join("")}
@@ -282,7 +290,7 @@
       await add("r1", "MAP", sg(r.mA), "a");
       await add("r1", r.atkRaw !== r.atk ? "ATTACK (rounded down)" : "ATTACK", r.atk, "a tot");
 
-      if (!(await roll("rh", "HIT", ch.hit, "hit", "miss", "HIT!", "MISS"))) { await sleep(400); return false; }   // a miss ends this strike
+      if (!(await roll("rh", "HIT", ch.hit, "hit", "miss", "HIT!", "MISS"))) { await sleep(400); return { hit: false, dead: false }; }   // a miss ends this strike
 
       await add("r2", r.mag ? (r.ig ? "RES (ignored)" : "RES") : "DEF", r.sD, "d");
       await add("r2", "SUPPORT", sg(r.spD), "d");
@@ -315,7 +323,33 @@
       $(ds).classList.add("shake"); setTimeout(() => $(ds).classList.remove("shake"), 400);
       setTimeout(() => pop.remove(), 1500);
       await sleep(900);
-      return d.hp <= 0;
+      return { hit: true, dead: d.hp <= 0 };
+    }
+
+    const lvl = (u) => (u.promoted ? 20 : 0) + u.level;                    // a promoted unit counts as 20 + its level
+    // 0.75 / 0.5 / 0.25 when the player is 3 / 6 / 9 levels above the enemy, 1.25 / 1.5 / 1.75 when below
+    const expMult = (pl, el) => 1 - 0.25 * Math.max(-3, Math.min(3, Math.trunc((pl - el) / 3)));
+    function showResult(r) {
+      const m = expMult(lvl(U.p), lvl(U.e)), fl = (b) => Math.max(1, Math.floor(b * m));     // round down, minimum 1
+      let exp, why;
+      if (r.down === "p") { exp = "No EXP"; why = "Defeated"; }
+      else if (r.down === "e") { exp = `+${fl(5)} <small>(+${fl(10)} if boss)</small>`; why = "Defeated the enemy"; }
+      else if (r.tries.p > 0) { exp = `+${fl(2)}`; why = "Attacked without defeating the enemy"; }                      // the same for 1, 2 or 4 hits
+      else if (r.ds === "p") { exp = `+${fl(1)}`; why = "Was attacked and did not counter-attack"; }
+      else { exp = "+0"; why = "Did not take part"; }
+      const dur = (s) => {
+        const w = eqW(U[s]);
+        if (!w) return "No weapon used";
+        if (w.durability == null) return `${esc(w.name)}: infinite, no loss`;
+        return `${esc(w.name)}: <b>-${r.used[s]}</b> durability${r.broke[s] ? ' <span class="tag">(broke)</span>' : ""} <small>(${r.hits[s]} hit${r.hits[s] === 1 ? "" : "s"} in ${r.tries[s]} attack${r.tries[s] === 1 ? "" : "s"})</small>`;
+      };
+      const mnote = m !== 1 ? `<small>Level adjustment x${m} (Lv ${lvl(U.p)} vs Lv ${lvl(U.e)})</small>` : "";
+      $("result").innerHTML =
+        `<div class="side"><h3>Player: ${esc(U.p.name)} ${r.down === "p" ? '<span class="tag">defeated</span>' : ""}</h3><div>${dur("p")}</div>
+          <div class="exp">EXP ${exp}</div><div><small>${why}</small></div>${mnote ? `<div>${mnote}</div>` : ""}</div>
+         <div class="side"><h3>Enemy: ${esc(U.e.name)} ${r.down === "e" ? '<span class="tag">defeated</span>' : ""}</h3><div>${dur("e")}</div>
+          <div><small>Enemies don't earn EXP</small></div></div>`;
+      $("result").hidden = false;
     }
 
     async function fight() {
@@ -332,8 +366,19 @@
       if (wd && dbl(D, wd, A, wa)) seq.push([ds, as]);
       const brave = (x) => /brave/i.test((eqW(U[x]) || {}).effect || "");
       const plan = seq.flatMap(([x, y]) => (brave(x) ? [[x, y], [x, y]] : [[x, y]]));   // a Brave weapon hits twice in a row, same timing as normal
-      busy = true; $("fight").disabled = true; say("");
-      for (let k = 0; k < plan.length; k++) if (await strike(plan[k][0], plan[k][1], k + 1, plan.length)) break;
+      busy = true; $("fight").disabled = true; say(""); $("result").hidden = true;
+      const tries = { p: 0, e: 0 }, hits = { p: 0, e: 0 }, used = { p: 0, e: 0 };
+      const limit = (x) => ($(`${x}-one`).checked ? 1 : Infinity);         // "1 durability": the weapon breaks after a single use
+      let down = null, k = 0;
+      for (const [x, y] of plan) {
+        if (used[x] >= limit(x)) continue;                                  // that weapon already broke, so the strike is cancelled
+        const res = await strike(x, y, ++k, plan.length);
+        tries[x]++; if (res.hit) hits[x]++;
+        used[x] += MAGIC.includes(eqW(U[x]).type) ? 1 : res.hit ? 1 : 0;    // weapons lose 1 per hit, tomes lose 1 per use
+        if (res.dead) { down = y; break; }
+      }
+      const broke = { p: limit("p") !== Infinity && used.p >= 1, e: limit("e") !== Infinity && used.e >= 1 };
+      showResult({ ds, tries, hits, used, broke, down });
       busy = false; $("fight").disabled = false;
     }
 
