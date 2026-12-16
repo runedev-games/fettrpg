@@ -77,7 +77,12 @@
       const c = classOf(u);
       return Object.fromEntries(STATS.map((s) => [s, Math.max(0, Math.min(100, u.growth[s] + (s === "con" ? CON_GROWTH : 0)))]));
     };
-    const weaponsOf = (u) => { const c = classOf(u); return c ? (isPromoted(u) ? c.promotion.weapons : c.weapons) : []; };
+    const weaponsOf = (u) => {
+      const c = classOf(u);
+      if (!c) return [];
+      const p = isPromoted(u) && c.promotions.find((x) => x.name === u.class.split(">")[1].trim());   // "Mercenary > Hero" -> Hero's list
+      return p ? p.weapons : c.weapons;
+    };
 
     // ---- saving (kept in this browser) ----
     try { units = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
