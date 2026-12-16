@@ -81,7 +81,8 @@
     const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
     const BEATS = { Sword: "Axe", Axe: "Lance", Lance: "Sword", Anima: "Light", Light: "Dark", Dark: "Anima" };   // weapon triangle
     // which weapons are effective ("effective") and which tomes are Anima/Light/Dark ("kind") now both come from data.html
-    const isEffective = (w, target) => (w.effective || []).includes((cInfo(target) || {}).moveType);   // effective = x3 Might
+    const isEffective = (w, target) => { const t = typesOf(target); return (w.effective || []).some((x) => t.includes(x)); };   // effective = x3 Might
+    const MAGIC = ["Anima", "Light", "Dark"];        // tomes are now split by weapon proficiency
     let SUP = {};                      // from supports.html
     // adds up the atk (when striking) or def (when defending) from the 3 support rows the GM filled in for this unit
     function supportBonus(s, role) {
@@ -130,14 +131,17 @@
 
     // ---- unit helpers ----
     const cInfo = (u) => (classes && classes[u.base]) || null;
-    const usableTypes = (u) => { const c = cInfo(u); return c ? (u.promoted ? c.promotion.weapons : c.weapons) : []; };
+    // "Mercenary > Hero": the part before > picks the class entry, the part after picks which of its promotions applies
+    const promoOf = (u) => { const c = cInfo(u); return (c && u.promoted && c.promotions.find((p) => p.name === u.promo)) || null; };
+    const typesOf = (u) => { const c = cInfo(u), p = promoOf(u); return p ? p.moveTypes : c ? [c.moveType] : []; };
+    const usableTypes = (u) => { const c = cInfo(u), p = promoOf(u); return p ? p.weapons : c ? c.weapons : []; };
     const canUse = (u, w) => w && w.might !== undefined && usableTypes(u).includes(w.type);
     function eqW(u) {
       const it = u.inv[u.eq], w = it && ALL[it.name];
       return canUse(u, w) ? { name: it.name, ...w } : null;
     }
     const spd = (u, w) => Math.max(0, u.stats.spd - Math.max(0, (w ? w.weight : 0) - u.stats.con));   // Con reduces weapon weight
-    const kind = (w) => w.kind || w.type;
+    const kind = (w) => w.type;
     function tri(w, o) {
       if (!w || !o) return 0;
       const a = kind(w), b = kind(o);
@@ -175,7 +179,7 @@
       const u = U[s], w = u.stats && eqW(u), c = cInfo(u);
       const usable = u.stats ? u.inv.some((it) => canUse(u, ALL[it.name])) : false;
       $(`${s}-sum`).innerHTML = !u.stats ? "Paste a stats code above." : `
-        <b>${esc(u.name)}</b> &middot; ${esc(u.base)}${u.promoted ? " (promoted)" : ""} &middot; Lv ${u.level}${c ? " &middot; " + esc(c.moveType) : ""}
+        <b>${esc(u.name)}</b> &middot; ${esc(u.base)}${u.promoted ? " (promoted)" : ""} &middot; Lv ${u.level}${c ? " &middot; " + esc(typesOf(u).join(" + ")) : ""}
         <div class="hpbar"><i style="width:${u.max ? Math.min(100, (u.hp / u.max) * 100) : 0}%"></i></div>HP ${u.hp} / ${u.max}
         <div class="st">${STATS.slice(1).map((k) => `<span>${k.toUpperCase()} ${u.stats[k]}</span>`).join("")}</div>
         <div>Weapon: ${w ? `<b>${esc(w.name)}</b> (${w.type}, Mt ${w.might}, Wt ${w.weight})` : usable ? "none equipped" : "no usable weapon in inventory"} &middot; Atk Spd ${spd(u, w)}</div>${$(`${s}-terrsel`).value && $(`${s}-terrsel`).value !== "None" ? `<div>Terrain: ${esc($(`${s}-terrsel`).value)}</div>` : ""}`;
@@ -189,7 +193,7 @@
       if (p.length < 5 || nums.length !== STATS.length || nums.some(isNaN)) { u.stats = null; return show(s); }
       const parts = p[1].split(">").map(clean);                  // "Mercenary" or "Mercenary > Hero"
       Object.assign(u, {
-        name: p[0], base: parts[0], promoted: parts.length > 1, level: parseInt(p[2].replace(/\D/g, "")) || 1,
+        name: p[0], base: parts[0], promoted: parts.length > 1, promo: parts[1] || "", level: parseInt(p[2].replace(/\D/g, "")) || 1,
         stats: Object.fromEntries(STATS.map((k, i) => [k, nums[i]])), eq: -1,
       });
       u.max = u.stats.hp; u.hp = u.max; $(`${s}-hp`).value = u.hp;
@@ -218,7 +222,7 @@
 
     // ---- damage ----
     function calc(as, ds) {
-      const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = wa.type === "Tome";
+      const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = MAGIC.includes(wa.type);
       const eff = isEffective(wa, d);
       const mt = eff ? wa.might * 3 : wa.might;
       const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "atk"), rA = rankOf(as, wa).atk;   // triangle only counts for the striker
@@ -232,7 +236,7 @@
     const clamp = (x) => Math.max(0, Math.min(100, x));
     // hit and crit chances in percent. Only shown after the attack popups, never before the fight.
     function chances(as, ds) {
-      const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = wa.type === "Tome", t = tri(wa, wd);
+      const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = MAGIC.includes(wa.type), t = tri(wa, wd);
       const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + (t > 0 ? 15 : t < 0 ? -15 : 0) + supportBonus(as, "hit") + affinityBonus() + a.stats.lck / 2;
       const eva = spd(d, wd) * 2 + d.stats.lck + (mag ? 0 : terrainOf(ds).avoid) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "meva" : "eva");
       const crit = Math.floor(wa.crit + a.stats.skl / 2 + rankOf(as, wa).crit);     // crit chance is always a whole number, rounded down
