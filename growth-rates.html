@@ -59,7 +59,7 @@
 
     // ---- read data.html (same folder) ----
     async function loadData(url = "data.html") {
-      const html = await (await fetch(url)).text();
+      const html = await (await fetch(url + "?v=" + Date.now(), { cache: "no-store" })).text();
       const doc = new DOMParser().parseFromString(html, "text/html");
       const out = {};
       doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
@@ -80,7 +80,7 @@
     const weaponsOf = (u) => {
       const c = classOf(u);
       if (!c) return [];
-      const p = isPromoted(u) && c.promotions.find((x) => x.name === u.class.split(">")[1].trim());   // "Mercenary > Hero" -> Hero's list
+      const p = isPromoted(u) && (c.promotions || []).find((x) => x.name === u.class.split(">")[1].trim());   // "Mercenary > Hero" -> Hero's list
       return p ? p.weapons : c.weapons;
     };
 
