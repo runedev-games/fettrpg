@@ -161,7 +161,7 @@
       const code = codeLine();
       const unspent = [sl > 0 ? `${sl} stat point(s)` : "", gl > 0 ? `${gl}% of growth` : ""].filter(Boolean);
       const info = c
-        ? `${esc(c.moveType)} &middot; Move ${c.move} &middot; ${esc(c.weapons.join(", "))} &middot; promotes to ${esc(c.promotion.name)}`
+        ? `${esc(c.moveType)} &middot; Move ${c.move} &middot; ${esc(c.weapons.join(", "))} &middot; promotes to ${esc(c.promotions.map((p) => p.name).join(" / "))}`
         : (classes ? "Choose a class to see its boosts." : "");
 
       $("app").innerHTML = `
