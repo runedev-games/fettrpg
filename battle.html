@@ -142,10 +142,14 @@
     }
     const spd = (u, w) => Math.max(0, u.stats.spd - Math.max(0, (w ? w.weight : 0) - u.stats.con));   // Con reduces weapon weight
     const kind = (w) => w.type;
+    const isReaver = (w) => /reverses triangle/i.test(w.effect || "");
+    // damage effect of the weapon triangle for w's strike: +-2, or +-4 when a Reaver is in the fight (which also flips who has the advantage)
     function tri(w, o) {
       if (!w || !o) return 0;
       const a = kind(w), b = kind(o);
-      return BEATS[a] === b ? 2 : BEATS[b] === a ? -2 : 0;
+      const t = BEATS[a] === b ? 1 : BEATS[b] === a ? -1 : 0;
+      const flip = isReaver(w) !== isReaver(o), dbl = isReaver(w) || isReaver(o);
+      return t * (flip ? -1 : 1) * (dbl ? 4 : 2);
     }
 
     // ---- panels ----
@@ -227,10 +231,11 @@
       const eff = isEffective(wa, d);
       const mt = eff ? wa.might * 3 : wa.might;
       const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "atk"), rA = rankOf(as, wa).atk, mA = mapOn(as) ? 1 : 0;   // triangle only counts for the striker
-      const sD = mag ? d.stats.res : d.stats.def, spD = ds === "p" ? supportBonus(ds, "def") : 0, tD = mag ? 0 : terrainOf(ds).def, mD = mapOn(ds) ? 1 : 0;    // supports only count for the player when defending; terrain def only helps against physical attacks
+      const ig = mag && /ignores res/i.test(wa.effect || ""), flier = typesOf(d).includes("Flier");
+      const sD = mag ? (ig ? 0 : d.stats.res) : d.stats.def, spD = ds === "p" ? supportBonus(ds, "def") : 0, tD = mag || flier ? 0 : terrainOf(ds).def, mD = mapOn(ds) ? 1 : 0;    // supports only count for the player when defending; terrain def only helps against physical attacks
       const atkRaw = sA + mt + tA + spA + rA + mA, defRaw = sD + spD + tD + mD;
       const atk = Math.floor(atkRaw), def = Math.floor(defRaw);                                                          // fractions from supports are rounded down
-      return { wa, mag, eff, mt, sA, tA, spA, rA, mA, atk, atkRaw, sD, spD, tD, mD, def, defRaw, dmg: Math.max(1, atk - def) };
+      return { wa, mag, ig, eff, mt, sA, tA, spA, rA, mA, atk, atkRaw, sD, spD, tD, mD, def, defRaw, dmg: Math.max(1, atk - def) };
     }
 
     const fmt = (x) => Math.round(x * 10) / 10;
@@ -238,8 +243,8 @@
     // hit and crit chances in percent. Only shown after the attack popups, never before the fight.
     function chances(as, ds) {
       const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = MAGIC.includes(wa.type), t = tri(wa, wd);
-      const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + (t > 0 ? 15 : t < 0 ? -15 : 0) + supportBonus(as, "hit") + (mapOn(as) ? 5 : 0) + a.stats.lck / 2;
-      const eva = spd(d, wd) * 2 + d.stats.lck + (mag ? 0 : terrainOf(ds).avoid) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "meva" : "eva") + (mapOn(ds) ? 5 : 0);
+      const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + t * 7.5 + supportBonus(as, "hit") + (mapOn(as) ? 5 : 0) + a.stats.lck / 2;
+      const eva = spd(d, wd) * 2 + d.stats.lck + (mag || typesOf(d).includes("Flier") ? 0 : terrainOf(ds).avoid) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "meva" : "eva") + (mapOn(ds) ? 5 : 0);
       const crit = Math.floor(wa.crit + a.stats.skl / 2 + rankOf(as, wa).crit + (mapOn(as) ? 5 : 0));     // crit chance is always a whole number, rounded down
       return { hit: clamp(hit - eva), crit: clamp(crit) };
     }
@@ -279,7 +284,7 @@
 
       if (!(await roll("rh", "HIT", ch.hit, "hit", "miss", "HIT!", "MISS"))) { await sleep(400); return false; }   // a miss ends this strike
 
-      await add("r2", r.mag ? "RES" : "DEF", r.sD, "d");
+      await add("r2", r.mag ? (r.ig ? "RES (ignored)" : "RES") : "DEF", r.sD, "d");
       await add("r2", "SUPPORT", sg(r.spD), "d");
       await add("r2", "TERRAIN", sg(r.tD), "d");
       await add("r2", "MAP", sg(r.mD), "d");
@@ -325,8 +330,10 @@
       if (wd) seq.push([ds, as]);                                         // counterattack
       if (dbl(A, wa, D, wd)) seq.push([as, ds]);
       if (wd && dbl(D, wd, A, wa)) seq.push([ds, as]);
+      const brave = (x) => /brave/i.test((eqW(U[x]) || {}).effect || "");
+      const plan = seq.flatMap(([x, y]) => (brave(x) ? [[x, y], [x, y]] : [[x, y]]));   // a Brave weapon hits twice in a row, same timing as normal
       busy = true; $("fight").disabled = true; say("");
-      for (let k = 0; k < seq.length; k++) if (await strike(seq[k][0], seq[k][1], k + 1, seq.length)) break;
+      for (let k = 0; k < plan.length; k++) if (await strike(plan[k][0], plan[k][1], k + 1, plan.length)) break;
       busy = false; $("fight").disabled = false;
     }
 
