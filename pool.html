@@ -27,7 +27,7 @@
     #sub { min-height: 1.4rem; opacity: .85; }
     .spark { position: absolute; left: 50%; top: 9rem; width: 14px; height: 14px; background: #ffd24a; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); animation: spark .8s ease-out forwards; }
     @keyframes spark { to { transform: translate(var(--dx), var(--dy)) rotate(180deg) scale(.2); opacity: 0; } }
-    #pools button.items { border-color: #e0902b88; } #pools button.unpromoted { border-color: #3b7be088; } #pools button.promoted { border-color: #7a49d688; }
+    #pools button.items { border-color: #e0902b88; } #pools button.unpromoted { border-color: #3b7be088; } #pools button.promoted { border-color: #7a49d688; } #pools button.spirits { border-color: #2fbf7188; }
     #hist { margin-top: .6rem; }
     .h { display: inline-block; margin: .15rem .3rem .15rem 0; padding: .1rem .6rem; border-radius: 10px; background: #8883; font-size: .9rem; }
     #msg { min-height: 1.3rem; margin-top: .5rem; }
@@ -73,12 +73,12 @@
       return out;
     }
 
-    function buildPools(d) {
+    function buildPools(d, sp) {
       const W = d.weapons || {}, I = d.items || {}, C = d.classes || {};
       const pick = (obj, f) => Object.entries(obj).filter(([, v]) => f(v)).map(([name]) => ({ name }));
       const out = [];
       RANKS.forEach((r) => {
-        const w = pick(W, (x) => x.rank === r), s = pick(I, (x) => x.type === "Staff" && x.rank === r);
+        const w = pick(W, (x) => x.rank === r && x.durability != null), s = pick(I, (x) => x.type === "Staff" && x.rank === r);
         out.push({ group: "items", label: `Weapons ${r}`, entries: w });
         out.push({ group: "items", label: `Weapons ${r} + Staves`, entries: [...w, ...s] });
       });
@@ -86,11 +86,10 @@
         out.push({ group: "items", label, weighted: true, entries: rows.filter(([n]) => I[n]).map(([name, weight]) => ({ name, weight })) }));
       out.push({ group: "items", label: "Stat Booster", entries: pick(I, (x) => x.type === "Booster") });   // not Master Seal, not Antidote
 
-      // enemy classes. Staff users (Priest and everything promoted from it) are never rolled.
+      // enemy classes. Only the unpromoted Priest is left out (a noncombatant); its promotions can still be rolled.
       const un = [], pr = [];
       Object.entries(C).forEach(([name, c]) => {
-        if (name === "Priest") return;
-        un.push({ name, sub: "", weapons: c.weapons, types: [c.moveType] });
+        if (name !== "Priest") un.push({ name, sub: "", weapons: c.weapons, types: [c.moveType] });
         (c.promotions || []).forEach((p) => pr.push({ name: p.name, sub: `from ${name}`, weapons: p.weapons, types: p.moveTypes }));
       });
       const uses = (t) => (e) => e.weapons.includes(t);
@@ -104,12 +103,14 @@
       ];
       [["Unpromoted", un], ["Promoted", pr]].forEach(([tag, list]) =>
         FILTERS.forEach(([label, f]) => out.push({ group: tag.toLowerCase(), label: `${tag} ${label}`, entries: list.filter(f) })));
+      if (sp) [["Red Enemy Spirits", "redEnemies"], ["Green Ally Spirits", "greenAllies"], ["Lord Spirits", "lordsOnly"]].forEach(([label, key]) =>
+        out.push({ group: "spirits", label, entries: (sp[key] || []).map((e) => ({ name: e.name })) }));
       return out;
     }
 
     function renderPools() {
-      const titles = { items: "Items and weapons", unpromoted: "Enemy classes: unpromoted", promoted: "Enemy classes: promoted" };
-      $("pools").innerHTML = ["items", "unpromoted", "promoted"].map((g) =>
+      const titles = { items: "Items and weapons", unpromoted: "Enemy classes: unpromoted", promoted: "Enemy classes: promoted", spirits: "Spirits" };
+      $("pools").innerHTML = ["items", "unpromoted", "promoted", "spirits"].map((g) =>
         `<h2>${titles[g]}</h2>` + pools.map((p, i) => (p.group === g
           ? `<button class="${g}" data-i="${i}" ${p.entries.length ? "" : "disabled"}>${esc(p.label)}</button>` : "")).join("")).join("");
     }
@@ -157,9 +158,10 @@
       if (b) rollPool(pools[Number(b.dataset.i)]);
     });
 
-    loadData().then((d) => {
-      pools = buildPools(d); renderPools();
+    Promise.all([loadData(), loadData("spirits.html").catch(() => null)]).then(([d, sp]) => {
+      pools = buildPools(d, sp); renderPools();
       if (Object.values(d.classes || {}).some((c) => !c.promotions)) $("msg").textContent = "data.html looks like an older copy (it has no promotions list). Re-upload it and refresh.";
+      else if (!sp) $("msg").textContent = "Couldn't load spirits.html, so the spirit pools are missing. Keep it in the same folder as this page.";
     }).catch((e) => ($("msg").textContent = "Couldn't load data.html (" + ((e && e.message) || e) + "). Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
   </script>
 </body>
