@@ -80,7 +80,7 @@
     const list = (ref) => (ref === "c" ? convoy : players[Number(ref)].items);
     const cap = (ref) => (ref === "c" ? CONVOY_SIZE : INV_SIZE);
     const label = (ref) => (ref === "c" ? "Convoy" : players[Number(ref)].name);
-    const itemsText = (arr) => arr.map((i) => `${i.name} (${i.uses})`).join(", ");
+    const itemsText = (arr) => arr.map((i) => (i.uses == null ? i.name : `${i.name} (${i.uses})`)).join(", ");   // infinite durability has no number
     const invLine = (p) => `${p.name} | ${itemsText(p.items)}`;
     const convoyLine = () => `Convoy | ${itemsText(convoy)}`;
     function player(name) {
@@ -103,7 +103,7 @@
         : `${w.type} ${w.rank} &middot; Mt ${w.might} &middot; Hit ${w.acc} &middot; Crit ${w.crit} &middot; Rng ${w.range} &middot; Wt ${w.weight}`;
       return `<div class="item">
         <span class="iname">${esc(it.name)}</span>
-        <span class="uses">${it.uses}${w ? "/" + w.durability : ""}</span>
+        <span class="uses">${it.uses == null ? "&infin;" : it.uses}${w && w.durability != null ? "/" + w.durability : ""}</span>
         <small>${info}</small>
         <select data-mv data-p="${ref}" data-i="${i}">${moveOptions(ref)}</select>
         <button data-ri data-p="${ref}" data-i="${i}" title="Delete this item">&#10005;</button>
