@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FE TTRPG Pools</title>
+  <style>
+    :root { color-scheme: light dark; --line: #8886; }
+    body { font-family: system-ui, sans-serif; margin: 1.2rem auto; max-width: 1000px; padding: 0 1rem; }
+    h2 { margin: 1.2rem 0 .3rem; font-size: 1.05rem; }
+    button { font: inherit; cursor: pointer; padding: .45rem .8rem; margin: .2rem .25rem .2rem 0; border-radius: 8px; border: 1px solid var(--line); }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    #stage { position: relative; overflow: hidden; text-align: center; padding: 1.2rem 1rem 1.4rem; border-radius: 16px; background: radial-gradient(circle at 50% 0%, #2d3480, #151834); color: #fff; min-height: 17rem; }
+    #stage.flash { animation: flash .6s ease-out; }
+    @keyframes flash { 0% { box-shadow: 0 0 0 0 #ffd24aaa; } 40% { box-shadow: 0 0 60px 14px #ffd24acc; } 100% { box-shadow: 0 0 0 0 #ffd24a00; } }
+    #pl { opacity: .85; font-size: .95rem; min-height: 1.3rem; }
+    .hexdie { width: 96px; height: 96px; margin: .8rem auto; display: flex; align-items: center; justify-content: center; font-size: 2.1rem; font-weight: 900; color: #222; background: #fff;
+      clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%); transition: background .3s, color .3s; }
+    .hexdie.rolling { animation: spin .5s linear infinite; }
+    .hexdie.land { background: #ffd24a; animation: land .5s cubic-bezier(.2, 1.6, .4, 1); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes land { 0% { transform: scale(.3) rotate(-90deg); } 100% { transform: scale(1) rotate(0); } }
+    #name { font-size: 2.3rem; font-weight: 900; min-height: 3rem; letter-spacing: .02em; }
+    #name.roll { opacity: .7; font-size: 1.7rem; }
+    #name.pop { color: #ffd24a; text-shadow: 0 0 18px #ffb300; animation: pop .55s cubic-bezier(.2, 1.7, .4, 1); }
+    @keyframes pop { 0% { transform: scale(.2) rotate(-8deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+    #sub { min-height: 1.4rem; opacity: .85; }
+    .spark { position: absolute; left: 50%; top: 9rem; width: 14px; height: 14px; background: #ffd24a; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); animation: spark .8s ease-out forwards; }
+    @keyframes spark { to { transform: translate(var(--dx), var(--dy)) rotate(180deg) scale(.2); opacity: 0; } }
+    #pools button.items { border-color: #e0902b88; } #pools button.unpromoted { border-color: #3b7be088; } #pools button.promoted { border-color: #7a49d688; }
+    #hist { margin-top: .6rem; }
+    .h { display: inline-block; margin: .15rem .3rem .15rem 0; padding: .1rem .6rem; border-radius: 10px; background: #8883; font-size: .9rem; }
+    #msg { min-height: 1.3rem; margin-top: .5rem; }
+  </style>
+</head>
+<body>
+  <h1>Pools</h1>
+
+  <div id="stage">
+    <div id="pl">Pick a pool below to roll</div>
+    <div id="die" class="hexdie">?</div>
+    <div id="name">&nbsp;</div>
+    <div id="sub">&nbsp;</div>
+  </div>
+
+  <div id="msg"></div>
+  <div id="pools"></div>
+  <h2>Recent rolls</h2>
+  <div id="hist"><span style="opacity:.6">None yet</span></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const MAGIC = ["Anima", "Light", "Dark"];
+    const RANKS = ["E", "D", "C", "B", "A"];
+    // item pools with percent weights; the names must exist in data.html
+    const ITEM_POOLS = {
+      "Items A": [["Vulnerary", 80], ["Concoction", 20]],
+      "Items B": [["Vulnerary", 50], ["Concoction", 40], ["Elixir", 10]],
+      "Items C": [["Concoction", 60], ["Elixir", 40]],
+    };
+    let pools = [], busy = false;
+    const history = [];
+
+    async function loadData(url = "data.html") {
+      const html = await (await fetch(url + "?v=" + Date.now(), { cache: "no-store" })).text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const out = {};
+      doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
+        try { out[s.id] = JSON.parse(s.textContent); } catch (e) { console.error(`Bad JSON in "${s.id}"`, e); }
+      });
+      return out;
+    }
+
+    function buildPools(d) {
+      const W = d.weapons || {}, I = d.items || {}, C = d.classes || {};
+      const pick = (obj, f) => Object.entries(obj).filter(([, v]) => f(v)).map(([name]) => ({ name }));
+      const out = [];
+      RANKS.forEach((r) => {
+        const w = pick(W, (x) => x.rank === r), s = pick(I, (x) => x.type === "Staff" && x.rank === r);
+        out.push({ group: "items", label: `Weapons ${r}`, entries: w });
+        out.push({ group: "items", label: `Weapons ${r} + Staves`, entries: [...w, ...s] });
+      });
+      Object.entries(ITEM_POOLS).forEach(([label, rows]) =>
+        out.push({ group: "items", label, weighted: true, entries: rows.filter(([n]) => I[n]).map(([name, weight]) => ({ name, weight })) }));
+      out.push({ group: "items", label: "Stat Booster", entries: pick(I, (x) => x.type === "Booster") });   // not Master Seal, not Antidote
+
+      // enemy classes. Staff users (Priest and everything promoted from it) are never rolled.
+      const un = [], pr = [];
+      Object.entries(C).forEach(([name, c]) => {
+        if (name === "Priest") return;
+        un.push({ name, sub: "", weapons: c.weapons, types: [c.moveType] });
+        (c.promotions || []).forEach((p) => pr.push({ name: p.name, sub: `from ${name}`, weapons: p.weapons, types: p.moveTypes }));
+      });
+      const uses = (t) => (e) => e.weapons.includes(t);
+      const moves = (...t) => (e) => t.some((x) => e.types.includes(x));
+      const FILTERS = [
+        ["Sword Users", uses("Sword")], ["Axe", uses("Axe")], ["Lance", uses("Lance")], ["Bow", uses("Bow")],
+        ["Tome", (e) => e.weapons.some((w) => MAGIC.includes(w))],
+        ["Infantry", moves("Infantry")], ["Cavalry", moves("Cavalry")], ["Flier", moves("Flier")], ["Armor", moves("Armored")],
+        ["Infantry or Cavalry", moves("Infantry", "Cavalry")], ["Infantry or Armor", moves("Infantry", "Armored")], ["Cavalry or Armor", moves("Cavalry", "Armored")],
+        ["Any", () => true],
+      ];
+      [["Unpromoted", un], ["Promoted", pr]].forEach(([tag, list]) =>
+        FILTERS.forEach(([label, f]) => out.push({ group: tag.toLowerCase(), label: `${tag} ${label}`, entries: list.filter(f) })));
+      return out;
+    }
+
+    function renderPools() {
+      const titles = { items: "Items and weapons", unpromoted: "Enemy classes: unpromoted", promoted: "Enemy classes: promoted" };
+      $("pools").innerHTML = ["items", "unpromoted", "promoted"].map((g) =>
+        `<h2>${titles[g]}</h2>` + pools.map((p, i) => (p.group === g
+          ? `<button class="${g}" data-i="${i}" ${p.entries.length ? "" : "disabled"}>${esc(p.label)}</button>` : "")).join("")).join("");
+    }
+
+    function renderHistory() {
+      $("hist").innerHTML = history.length
+        ? history.slice(0, 10).map((h) => `<span class="h"><b>${esc(h.name)}</b>${h.sub ? " (" + esc(h.sub) + ")" : ""} &middot; ${esc(h.pool)}</span>`).join("")
+        : '<span style="opacity:.6">None yet</span>';
+    }
+
+    // the roll: a spinning die and a name reel that slow down together, then the result lands
+    async function rollPool(pool) {
+      if (busy || !pool.entries.length) return;
+      busy = true;
+      const list = pool.entries;
+      let faces, n, hit;
+      if (pool.weighted) {                                 // weighted pools roll a d100 and use ranges
+        faces = 100; n = 1 + Math.floor(Math.random() * 100);
+        let upto = 0; hit = list.find((e) => (upto += e.weight) >= n) || list[list.length - 1];
+      } else {                                             // equal chances: a die with one face per entry
+        faces = list.length; n = 1 + Math.floor(Math.random() * faces); hit = list[n - 1];
+      }
+      $("pl").textContent = `${pool.label}  \u00b7  d${faces}`;
+      const die = $("die"), name = $("name");
+      die.className = "hexdie rolling"; name.className = "roll"; $("sub").textContent = "\u00a0";
+      for (let i = 0; i < 18; i++) {
+        die.textContent = 1 + Math.floor(Math.random() * faces);
+        name.textContent = list[Math.floor(Math.random() * list.length)].name;
+        await sleep(35 + i * i * 0.9);
+      }
+      die.textContent = n; die.className = "hexdie land";
+      name.className = "pop"; name.textContent = hit.name; $("sub").textContent = hit.sub || "\u00a0";
+      $("stage").classList.remove("flash"); void $("stage").offsetWidth; $("stage").classList.add("flash");
+      for (let i = 0; i < 14; i++) {                       // sparks
+        const s = document.createElement("span"), a = (i / 14) * Math.PI * 2, r = 110 + Math.random() * 70;
+        s.className = "spark"; s.style.setProperty("--dx", Math.cos(a) * r + "px"); s.style.setProperty("--dy", Math.sin(a) * r + "px");
+        $("stage").appendChild(s); setTimeout(() => s.remove(), 900);
+      }
+      history.unshift({ name: hit.name, sub: hit.sub, pool: pool.label }); renderHistory();
+      busy = false;
+    }
+
+    $("pools").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-i]");
+      if (b) rollPool(pools[Number(b.dataset.i)]);
+    });
+
+    loadData().then((d) => {
+      pools = buildPools(d); renderPools();
+      if (Object.values(d.classes || {}).some((c) => !c.promotions)) $("msg").textContent = "data.html looks like an older copy (it has no promotions list). Re-upload it and refresh.";
+    }).catch((e) => ($("msg").textContent = "Couldn't load data.html (" + ((e && e.message) || e) + "). Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
+  </script>
+</body>
+</html>
