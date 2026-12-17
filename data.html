@@ -6,6 +6,7 @@
 </head>
 <body>
 <p>Data file. Other pages read the JSON blocks below.</p>
+<p>Staves: <code>exp</code> is the staff rank exp per use (Heal and Mend 1, Physic and Recover 2, Fortify 4) and <code>useExp</code> is the exp the wielder earns per use (reduced 25% if promoted).</p>
 <p>Weapon exp: each weapon has an <code>exp</code> value, earned per attempt whether it hits or misses. E and D rank weapons give 1, C and B give 2, A gives 3. Brave weapons give 1 per attempt and strike twice per attack.</p>
 
 <script type="application/json" id="classes">
@@ -116,11 +117,11 @@
 
 <script type="application/json" id="items">
 {
-  "Heal": {"type": "Staff", "rank": "E", "durability": 20, "effect": "1 RNG, 5 + Magic + d5"},
-  "Mend": {"type": "Staff", "rank": "D", "durability": 16, "effect": "1 RNG, 10 + Magic + 2d5"},
-  "Physic": {"type": "Staff", "rank": "C", "durability": 12, "effect": "RNG = Magic / 2, 5 + Magic + d5"},
-  "Recover": {"type": "Staff", "rank": "B", "durability": 8, "effect": "1 RNG, 20 + Magic + 4d5"},
-  "Fortify": {"type": "Staff", "rank": "A", "durability": 3, "effect": "RNG = All allies within Magic / 3, 5 + Magic + 2d5"},
+  "Heal": {"type": "Staff", "rank": "E", "durability": 20, "effect": "1 RNG, 5 + Magic + d5", "exp": 1, "useExp": 3},
+  "Mend": {"type": "Staff", "rank": "D", "durability": 16, "effect": "1 RNG, 10 + Magic + 2d5", "exp": 1, "useExp": 4},
+  "Physic": {"type": "Staff", "rank": "C", "durability": 12, "effect": "RNG = Magic / 2, 5 + Magic + d5", "exp": 2, "useExp": 5},
+  "Recover": {"type": "Staff", "rank": "B", "durability": 8, "effect": "1 RNG, 20 + Magic + 4d5", "exp": 2, "useExp": 6},
+  "Fortify": {"type": "Staff", "rank": "A", "durability": 3, "effect": "RNG = All allies within Magic / 3, 5 + Magic + 2d5", "exp": 4, "useExp": 8},
 
   "Vulnerary": {"type": "Consumable", "durability": 5, "effect": "Restores 15 HP."},
   "Concoction": {"type": "Consumable", "durability": 3, "effect": "Restores 30 HP."},
