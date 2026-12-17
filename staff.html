@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FE TTRPG Staves</title>
+  <style>
+    :root { color-scheme: light dark; --line: #8886; }
+    body { font-family: system-ui, sans-serif; margin: 1.2rem auto; max-width: 900px; padding: 0 1rem; }
+    textarea { width: 100%; height: 3rem; box-sizing: border-box; font-family: monospace; }
+    select, button { font: inherit; padding: .4rem .8rem; margin: .3rem .4rem .3rem 0; cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    #who { min-height: 1.4rem; margin: .4rem 0; }
+    #stage { margin-top: .8rem; padding: .8rem; border-radius: 14px; background: #1b1f3a; color: #fff; text-align: center; min-height: 14rem; }
+    .crow { display: flex; gap: .4rem; justify-content: center; align-items: center; flex-wrap: wrap; margin: .4rem 0; min-height: 2.6rem; }
+    .rdie { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 1.4rem; background: #fff; color: #222;
+      clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%); animation: rollspin .45s linear infinite; }
+    .rdie.done { animation: none; background: #ffd24a; }
+    @keyframes rollspin { to { transform: rotate(360deg); } }
+    .chip { display: inline-flex; gap: .35rem; align-items: baseline; padding: .25rem .6rem; border-radius: 8px; font-weight: 800; font-size: 1.1rem; animation: chip .35s cubic-bezier(.2, 1.6, .4, 1) both; }
+    .chip small { font-size: .65rem; opacity: .85; }
+    .chip.a { background: #e0902b; } .chip.d { background: #7a49d6; } .chip.m { background: #3b7be0; }
+    .chip.tot { font-size: 1.7rem; background: #2fbf71; color: #052; box-shadow: 0 0 16px #2fbf71aa; }
+    @keyframes chip { 0% { transform: scale(0) rotate(-14deg); opacity: 0; } 60% { transform: scale(1.35) rotate(5deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+    #out { margin-top: .6rem; text-align: left; }
+    #out .big { font-size: 1.5rem; font-weight: 800; color: #6ee7a0; }
+    #msg { min-height: 1.3rem; margin-top: .5rem; }
+  </style>
+</head>
+<body>
+  <h1>Staves</h1>
+
+  <p>Paste the unit's stats code, choose a staff, and press the button.</p>
+  <textarea id="code" placeholder="Silque | Priest | 1 | 18 2 9 5 6 6 3 7 4 | 40 5 55 40 40 40 10 45 0"></textarea>
+  <div id="who"></div>
+  <select id="staff" disabled><option>Loading...</option></select>
+  <button id="go" disabled>Use staff</button>
+  <div id="msg"></div>
+
+  <div id="stage">
+    <div class="crow" id="dice"></div>
+    <div class="crow" id="chips"></div>
+    <div id="out"></div>
+  </div>
+
+  <script>
+    const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const clean = (s) => s.replace(/\s+/g, " ").trim();
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let classes = null, staves = {}, busy = false;
+
+    async function loadData(url = "data.html") {
+      const html = await (await fetch(url + "?v=" + Date.now(), { cache: "no-store" })).text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const out = {};
+      doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
+        try { out[s.id] = JSON.parse(s.textContent); } catch (e) { console.error(`Bad JSON in "${s.id}"`, e); }
+      });
+      return out;
+    }
+
+    // the unit comes from a stats code: Name | Class | Level | 9 stats | 9 growths | ...
+    function parseUnit(text) {
+      const p = text.split("|").map(clean);
+      const nums = (p[3] || "").split(/\s+/).map(Number);
+      if (p.length < 5 || nums.length !== STATS.length || nums.some(isNaN)) return null;
+      const parts = p[1].split(">").map(clean), cls = parts[parts.length - 1];
+      const promoNames = Object.values(classes || {}).flatMap((c) => (c.promotions || []).map((x) => x.name));
+      const promoted = parts.length > 1 || (!(classes || {})[cls] && promoNames.includes(cls));    // "Priest > War Cleric", or just "War Cleric"
+      return { name: p[0], base: parts[0], cls, promoted, level: parseInt(p[2].replace(/\D/g, "")) || 1, mag: nums[STATS.indexOf("mag")] };
+    }
+
+    // can this class use staves? (null when the class isn't in data.html)
+    function usesStaves(u) {
+      const c = classes && classes[u.base];
+      if (!c) return null;
+      const promo = u.promoted && (c.promotions || []).find((x) => x.name === u.cls);
+      return (promo ? promo.weapons : c.weapons).includes("Staff");
+    }
+
+    // "5 + Magic + 2d5" -> flat 5, 2 dice with 5 sides. Range: "RNG = Magic / 2" or a fixed "1 RNG".
+    function parseStaff(effect) {
+      const m = effect.match(/(\d+)\s*\+\s*Magic\s*\+\s*(\d*)d(\d+)/i);
+      if (!m) return null;
+      const div = (effect.match(/Magic\s*\/\s*(\d+)/i) || [])[1], fixed = (effect.match(/^(\d+)\s*RNG/i) || [])[1];
+      return { flat: +m[1], dice: m[2] ? +m[2] : 1, sides: +m[3], div: div ? +div : 0, fixed: fixed ? +fixed : 0, all: /all allies/i.test(effect) };
+    }
+
+    function showWho() {
+      const u = parseUnit($("code").value);
+      const ok = u && Object.keys(staves).length;
+      $("go").disabled = !ok || busy;
+      if (!$("code").value.trim()) { $("who").textContent = ""; return; }
+      if (!u) { $("who").textContent = "Couldn't read that code (need Name | Class | Level | 9 stats | 9 growths)."; return; }
+      const can = usesStaves(u);
+      $("who").innerHTML = `<b>${esc(u.name)}</b> &middot; ${esc(u.base)}${u.promoted ? " &gt; " + esc(u.cls) : ""} &middot; Lv ${u.level} &middot; Mag ${u.mag}` +
+        (can === false ? ' <span style="color:#d62f2f">This class can\'t normally use staves.</span>' : "");
+    }
+
+    async function useStaff() {
+      const u = parseUnit($("code").value), name = $("staff").value, s = staves[name], f = s && parseStaff(s.effect || "");
+      if (!u || !f || busy) return;
+      busy = true; $("go").disabled = true; $("out").innerHTML = ""; $("chips").innerHTML = ""; $("dice").innerHTML = "";
+      const rolls = Array.from({ length: f.dice }, () => 1 + Math.floor(Math.random() * f.sides));
+      const heal = f.flat + u.mag + rolls.reduce((a, b) => a + b, 0);
+      // the dice spin, then land one after another
+      const els = rolls.map(() => { const d = document.createElement("div"); d.className = "rdie"; d.textContent = "?"; $("dice").appendChild(d); return d; });
+      for (let i = 0; i < els.length; i++) {
+        for (let t = 0; t < 9; t++) { els[i].textContent = 1 + Math.floor(Math.random() * f.sides); await sleep(55); }
+        els[i].textContent = rolls[i]; els[i].classList.add("done"); await sleep(250);
+      }
+      const add = async (label, val, cls) => {
+        const c = document.createElement("span");
+        c.className = "chip " + cls; c.innerHTML = `<small>${label}</small>${val}`; $("chips").appendChild(c); await sleep(290);
+      };
+      await add("FLAT", f.flat, "a"); await add("MAG", u.mag, "m");
+      for (let i = 0; i < rolls.length; i++) await add(`d${f.sides}`, rolls[i], "d");
+      await add("HEALS", heal, "tot");
+
+      const range = f.div ? Math.floor(u.mag / f.div) : f.fixed;                 // range from Magic is rounded down
+      const exp = u.promoted ? Math.round(s.useExp * 0.75) : s.useExp;           // promoted wielders earn 25% less, rounded to nearest
+      $("out").innerHTML =
+        `<div class="big">${esc(name)} heals ${heal} HP</div>
+         <div>${esc(f.flat)} + Mag ${u.mag} + dice [${rolls.join(", ")}] = ${heal}</div>
+         <div>Range: ${range}${f.all ? " (heals all allies within range)" : ""}</div>
+         <div><b>${esc(u.name)}</b> earns <b>${exp} EXP</b>${u.promoted ? ` <small>(${s.useExp} reduced 25% for a promoted class)</small>` : ""}</div>
+         <div>Staff rank EXP <b>+${s.exp}</b></div>`;
+      busy = false; showWho();
+    }
+
+    $("code").addEventListener("input", showWho);
+    $("go").onclick = useStaff;
+
+    loadData().then((d) => {
+      classes = d.classes || {};
+      Object.entries(d.items || {}).forEach(([n, v]) => { if (v.type === "Staff") staves[n] = v; });
+      $("staff").innerHTML = Object.entries(staves).map(([n, v]) => `<option value="${esc(n)}">${esc(n)} (${v.rank})</option>`).join("");
+      $("staff").disabled = false;
+      if (!Object.keys(staves).length) $("msg").textContent = "No staves found in data.html.";
+      showWho();
+    }).catch((e) => ($("msg").textContent = "Couldn't load data.html (" + ((e && e.message) || e) + "). Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
+  </script>
+</body>
+</html>
