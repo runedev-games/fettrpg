@@ -327,26 +327,30 @@
     }
 
     const lvl = (u) => (u.promoted ? 20 : 0) + u.level;                    // a promoted unit counts as 20 + its level
-    // 0.75 / 0.5 / 0.25 when the player is 3 / 6 / 9 levels above the enemy, 1.25 / 1.5 / 1.75 when below
-    const expMult = (pl, el) => 1 - 0.25 * Math.max(-3, Math.min(3, Math.trunc((pl - el) / 3)));
+    // 0.75 / 0.5 / 0.25 when the player is 3 / 6 / 9 levels above the enemy, 1.75 / 2.5 / 3.25 when the enemy is that many above the player
+    const expMult = (pl, el) => { const k = Math.max(-3, Math.min(3, Math.trunc((pl - el) / 3))); return k >= 0 ? 1 - 0.25 * k : 1 + 0.75 * -k; };
     function showResult(r) {
       const m = expMult(lvl(U.p), lvl(U.e)), fl = (b) => Math.max(1, Math.floor(b * m));     // round down, minimum 1
-      let exp, why;
+      let exp, why, scaled = true;
       if (r.down === "p") { exp = "No EXP"; why = "Defeated"; }
       else if (r.down === "e") { exp = `+${fl(5)} <small>(+${fl(10)} if boss)</small>`; why = "Defeated the enemy"; }
+      else if (r.ds === "p" && r.hits.p === 0) { exp = "+1"; why = "Was attacked and did not hit back (flat 1, no multipliers)"; scaled = false; }   // a miss or no counter
       else if (r.tries.p > 0) { exp = `+${fl(2)}`; why = "Attacked without defeating the enemy"; }                      // the same for 1, 2 or 4 hits
-      else if (r.ds === "p") { exp = `+${fl(1)}`; why = "Was attacked and did not counter-attack"; }
       else { exp = "+0"; why = "Did not take part"; }
+      // weapon rank exp: earned for every attempt, hit or miss, and not scaled by level difference
+      const pw = eqW(U.p);
+      const wexp = pw && pw.exp && r.tries.p > 0
+        ? `<div>${esc(pw.type)} rank EXP <b>+${pw.exp * r.tries.p}</b> <small>(${r.tries.p} attempt${r.tries.p === 1 ? "" : "s"} x ${pw.exp}, hit or miss)</small></div>` : "";
       const dur = (s) => {
         const w = eqW(U[s]);
         if (!w) return "No weapon used";
         if (w.durability == null) return `${esc(w.name)}: infinite, no loss`;
         return `${esc(w.name)}: <b>-${r.used[s]}</b> durability${r.broke[s] ? ' <span class="tag">(broke)</span>' : ""} <small>(${r.hits[s]} hit${r.hits[s] === 1 ? "" : "s"} in ${r.tries[s]} attack${r.tries[s] === 1 ? "" : "s"})</small>`;
       };
-      const mnote = m !== 1 ? `<small>Level adjustment x${m} (Lv ${lvl(U.p)} vs Lv ${lvl(U.e)})</small>` : "";
+      const mnote = scaled && m !== 1 ? `<small>Level adjustment x${m} (Lv ${lvl(U.p)} vs Lv ${lvl(U.e)})</small>` : "";
       $("result").innerHTML =
         `<div class="side"><h3>Player: ${esc(U.p.name)} ${r.down === "p" ? '<span class="tag">defeated</span>' : ""}</h3><div>${dur("p")}</div>
-          <div class="exp">EXP ${exp}</div><div><small>${why}</small></div>${mnote ? `<div>${mnote}</div>` : ""}</div>
+          <div class="exp">EXP ${exp}</div><div><small>${why}</small></div>${mnote ? `<div>${mnote}</div>` : ""}${wexp}</div>
          <div class="side"><h3>Enemy: ${esc(U.e.name)} ${r.down === "e" ? '<span class="tag">defeated</span>' : ""}</h3><div>${dur("e")}</div>
           <div><small>Enemies don't earn EXP</small></div></div>`;
       $("result").hidden = false;
