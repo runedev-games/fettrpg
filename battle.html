@@ -142,7 +142,9 @@
     const promoOf = (u) => { const c = cInfo(u); return (c && u.promoted && (c.promotions || []).find((p) => p.name === u.promo)) || null; };
     const typesOf = (u) => { const c = cInfo(u), p = promoOf(u); return p ? p.moveTypes : c ? [c.moveType] : []; };
     const usableTypes = (u) => { const c = cInfo(u), p = promoOf(u); return p ? p.weapons : c ? c.weapons : []; };
-    const canUse = (u, w) => w && w.might !== undefined && usableTypes(u).includes(w.type);
+    const MAGIC_LINES = ["Mage", "Shaman", "Monk", "Priest"];      // these classlines (and their promotions) can't use Cards
+    const magicLine = (u) => MAGIC_LINES.includes(u.base) || !!(classes && MAGIC_LINES.some((b) => ((classes[b] || {}).promotions || []).some((p) => p.name === u.base)));
+    const canUse = (u, w) => w && (w.type === "Card" ? !magicLine(u) : w.might !== undefined && usableTypes(u).includes(w.type));
     function eqW(u) {
       const it = u.inv[u.eq], w = it && ALL[it.name];
       return canUse(u, w) ? { name: it.name, ...w } : null;
@@ -195,7 +197,7 @@
         <b>${esc(u.name)}</b> &middot; ${esc(u.base)}${u.promoted ? " (promoted)" : ""} &middot; Lv ${u.level}${c ? " &middot; " + esc(typesOf(u).join(" + ")) : ""}
         <div class="hpbar"><i style="width:${u.max ? Math.min(100, (u.hp / u.max) * 100) : 0}%"></i></div>HP ${u.hp} / ${u.max}
         <div class="st">${STATS.slice(1).map((k) => `<span>${k.toUpperCase()} ${u.stats[k]}</span>`).join("")}</div>
-        <div>Weapon: ${w ? `<b>${esc(w.name)}</b> (${w.type}, Mt ${w.might}, Wt ${w.weight})` : usable ? "none equipped" : "no usable weapon in inventory"} &middot; Atk Spd ${spd(u, w)}</div>${$(`${s}-terrsel`).value && $(`${s}-terrsel`).value !== "None" ? `<div>Terrain: ${esc($(`${s}-terrsel`).value)}</div>` : ""}`;
+        <div>Weapon: ${w ? `<b>${esc(w.name)}</b> (${w.type === "Card" ? "Card, 100% hit, no counter" : `${w.type}, Mt ${w.might}, Wt ${w.weight}`})` : usable ? "none equipped" : "no usable weapon in inventory"} &middot; Atk Spd ${spd(u, w)}</div>${$(`${s}-terrsel`).value && $(`${s}-terrsel`).value !== "None" ? `<div>Terrain: ${esc($(`${s}-terrsel`).value)}</div>` : ""}`;
       $(`${s}-rl`).textContent = w ? w.type : "Weapon";
       $(s).classList.toggle("dead", !!u.stats && u.hp <= 0);
     }
@@ -271,9 +273,43 @@
       return won;
     }
 
+    // Cards: 100% accurate, never crit, one hit, uncounterable. Damage = flat + Mag / 2 minus the target's Res. Support, map, terrain and rank don't count.
+    async function cardStrike(as, ds, k, n) {
+      const a = U[as], d = U[ds], w = eqW(a);
+      const m = (w.effect || "").match(/(\d+)\s*\+\s*magic\s*\/\s*(\d+)/i), flat = m ? +m[1] : 0, half = Math.floor(a.stats.mag / (m ? +m[2] : 2));
+      const atk = flat + half, res = d.stats.res, dmg = Math.max(1, atk - res);
+      $("strip").innerHTML = `<div class="hdr">${esc(a.name)} uses ${esc(w.name)} on ${esc(d.name)} (strike ${k} of ${n})</div>
+        <div class="crow" id="r1"></div><div class="crow" id="rh"></div><div class="crow" id="r2"></div>
+        <div class="crow" id="r3"></div><div class="crow" id="rc"></div><div class="crow" id="r4"></div>`;
+      const add = async (row, label, val, cls) => {
+        const c = document.createElement("span");
+        c.className = "chip " + cls; c.innerHTML = `<small>${label}</small>${val}`;
+        $(row).appendChild(c); await sleep(290);
+      };
+      await add("r1", "FLAT", flat, "a");
+      await add("r1", "MAG / 2", half, "a");
+      await add("r1", "MAGIC ATTACK", atk, "a tot");
+      await add("rh", "ACCURACY", "100%", "t");
+      await add("r2", "RES", res, "d");
+      await add("r3", `${atk} - ${res}${atk - res < 1 ? " (min 1)" : ""}`, "= " + dmg, "res");
+      const z = $(`${ds}-z${ds === init ? "l" : "r"}`);
+      const pop = document.createElement("div");
+      pop.className = "pop"; z.appendChild(pop);
+      const stepBy = Math.max(1, Math.ceil(dmg / 12));
+      for (let v = 1; v < dmg; v += stepBy) { pop.textContent = "-" + v; await sleep(25); }
+      pop.textContent = "-" + dmg;
+      d.hp = Math.max(0, d.hp - dmg); $(`${ds}-hp`).value = d.hp; show(ds);
+      $(ds).classList.add("shake"); setTimeout(() => $(ds).classList.remove("shake"), 400);
+      setTimeout(() => pop.remove(), 1500);
+      await sleep(900);
+      return { hit: true, dead: d.hp <= 0 };
+    }
+
     // one strike: attack chips, hit roll, defense chips, attack minus defense, THEN the crit roll (x3 on the result), then the red number lands
     async function strike(as, ds, k, n) {
-      const a = U[as], d = U[ds], r = calc(as, ds), ch = chances(as, ds);
+      const a = U[as], d = U[ds];
+      if (eqW(a).type === "Card") return cardStrike(as, ds, k, n);
+      const r = calc(as, ds), ch = chances(as, ds);
       $("strip").innerHTML = `<div class="hdr">${esc(a.name)} attacks ${esc(d.name)} with ${esc(r.wa.name)} (strike ${k} of ${n})</div>
         <div class="crow" id="r1"></div><div class="crow" id="rh"></div><div class="crow" id="r2"></div>
         <div class="crow" id="r3"></div><div class="crow" id="rc"></div><div class="crow" id="r4"></div>`;
@@ -367,10 +403,13 @@
       if (!wa) return say(`${A.name} has no usable weapon equipped. Press its Equip button.`);
       if (A.hp <= 0 || D.hp <= 0) return say("Both units need HP above 0.");
       const dbl = (x, wx, y, wy) => spd(x, wx) > spd(y, wy) + 4;         // Atk Spd more than 4 above the enemy's
+      const isCard = (w) => w && w.type === "Card";
       const seq = [[as, ds]];
-      if (wd) seq.push([ds, as]);                                         // counterattack
-      if (dbl(A, wa, D, wd)) seq.push([as, ds]);
-      if (wd && dbl(D, wd, A, wa)) seq.push([ds, as]);
+      if (!isCard(wa)) {                                                  // a Card hits once: no counterattack, no doubling
+        if (wd && !isCard(wd)) seq.push([ds, as]);                        // counterattack (a Card can't be used to counter)
+        if (dbl(A, wa, D, wd)) seq.push([as, ds]);
+        if (wd && !isCard(wd) && dbl(D, wd, A, wa)) seq.push([ds, as]);
+      }
       const brave = (x) => /brave/i.test((eqW(U[x]) || {}).effect || "");
       const plan = seq.flatMap(([x, y]) => (brave(x) ? [[x, y], [x, y]] : [[x, y]]));   // a Brave weapon hits twice in a row, same timing as normal
       busy = true; $("fight").disabled = true; say(""); $("result").hidden = true;
