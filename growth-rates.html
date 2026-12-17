@@ -44,6 +44,8 @@
   <textarea id="paste" placeholder="Alder | Lord | 1 | 18 5 1 6 6 5 4 1 6 | 70 45 10 50 45 40 30 20 0"></textarea>
   <button id="add">Add units</button>
   <button id="copyAll">Copy all lines</button>
+  <label style="margin-left:1rem"><input type="checkbox" id="multi"> Multi-Level Up</label>
+  <span id="multiBox" hidden> levels: <input id="multiN" type="number" min="1" max="19" value="5" style="width:4.5rem"></span>
   <div id="msg"></div>
   <div id="units"></div>
 
@@ -52,7 +54,8 @@
     const KEY = "fe-growth-units-v1";
     const MAX_LEVEL = 20;
     const CON_GROWTH = 10;     // every unit gets this much extra Con growth (%), on top of its own
-    const gains = {};          // unit id -> stats that went up on the last level up
+    const gains = {};          // unit id -> how many times each stat went up on the last level up (adds up across a Multi-Level Up)
+    const multiN = () => (document.getElementById("multi").checked ? Math.max(1, parseInt(document.getElementById("multiN").value) || 1) : 1);
     let busy = false;          // ignore redraws while the dice spin
     let units = [];
     let classes = null;        // class data from data.html (null while loading)
@@ -102,17 +105,17 @@
     function render() {
       if (busy) return;
       document.getElementById("units").innerHTML = units.map((u) => {
-        const g = gains[u.id] || [], wp = weaponsOf(u);
+        const g = gains[u.id] || {}, wp = weaponsOf(u);
         const dice = STATS.map((s) => `
           <div class="stat">
             <div class="label">${s.toUpperCase()}</div>
             <div class="die" data-id="${u.id}">${u.stats[s]}</div>
-            <div class="gain ${g.includes(s) ? "show" : ""}">${g.includes(s) ? "+1" : ""}</div>
+            <div class="gain ${g[s] ? "show" : ""}">${g[s] ? "+" + g[s] : ""}</div>
           </div>`).join("");
         return `<div class="unit">
           <div class="head">
             <h2>${esc(u.name)}</h2><span>${esc(u.class)} &middot; Lv ${u.level}${wp.length ? " &middot; " + wp.join(", ") : ""}</span>
-            <button data-lv="${u.id}" ${u.level >= MAX_LEVEL || !classes ? "disabled" : ""}>${u.level >= MAX_LEVEL ? "Max level" : !classes ? "Loading..." : "Level up"}</button>
+            <button data-lv="${u.id}" ${u.level >= MAX_LEVEL || !classes ? "disabled" : ""}>${u.level >= MAX_LEVEL ? "Max level" : !classes ? "Loading..." : "Level up" + (multiN() > 1 ? " x" + Math.min(multiN(), MAX_LEVEL - u.level) : "")}</button>
             <button data-rm="${u.id}">Remove</button>
           </div>
           <div class="row">${dice}</div>
@@ -150,19 +153,24 @@
       const u = units.find((x) => x.id === id);
       if (!u || !classes || u.level >= MAX_LEVEL) return;
       busy = true;
-      document.querySelectorAll(`.die[data-id="${id}"]`).forEach((d, i) => {
-        d.style.animationDelay = i * 60 + "ms";
-        d.classList.add("spin");
-      });
-      // roll each growth rate: a 45% growth means a 45% chance of +1
-      u.level += 1;
-      const gr = growthOf(u);
-      gains[id] = STATS.filter((s) => Math.random() * 100 < gr[s]);
-      gains[id].forEach((s) => (u.stats[s] += 1));
-      save();
-      await sleep(900 + 60 * STATS.length + 100);   // let the spin finish
+      const times = Math.min(multiN(), MAX_LEVEL - u.level), fast = times > 1;   // several rolls play faster, with a short pause between them
+      gains[id] = {};
+      for (let i = 0; i < times; i++) {
+        document.querySelectorAll(`.die[data-id="${id}"]`).forEach((d, j) => {
+          d.style.animationDelay = (fast ? 15 : 60) * j + "ms";
+          d.style.animationDuration = fast ? ".35s" : ".9s";
+          d.classList.add("spin");
+        });
+        // roll each growth rate: a 45% growth means a 45% chance of +1
+        u.level += 1;
+        const gr = growthOf(u);
+        STATS.forEach((s) => { if (Math.random() * 100 < gr[s]) { u.stats[s] += 1; gains[id][s] = (gains[id][s] || 0) + 1; } });
+        save();
+        await sleep(fast ? 350 + 15 * STATS.length + 60 : 900 + 60 * STATS.length + 100);   // let the spin finish
+        busy = false; render(); busy = true;                // numbers go up, the +N under the dice adds up across the rolls
+        if (i < times - 1) await sleep(120);                // small pause before the next roll
+      }
       busy = false;
-      render();                                     // numbers go up, +1 appears under the dice
     });
 
     // ---- paste format ----
@@ -201,6 +209,8 @@
       document.getElementById("msg").textContent = ok ? "All lines copied." : "Couldn't copy automatically.";
     };
 
+    document.getElementById("multi").onchange = () => { document.getElementById("multiBox").hidden = !document.getElementById("multi").checked; render(); };
+    document.getElementById("multiN").oninput = render;
     render();
     loadData().then((d) => { classes = d.classes || {}; render(); })
       .catch(() => {
