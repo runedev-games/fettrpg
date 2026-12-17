@@ -44,6 +44,11 @@
   </div>
 
   <div id="msg"></div>
+  <h2>Weapons</h2>
+  <div id="wtypes"></div>
+  <label>Rank <select id="wrank"></select></label>
+  <button id="wroll" disabled>Roll weapon</button> <span id="wcount"></span>
+  <div style="opacity:.7;font-size:.85rem;margin-top:.2rem">Pick up to 5 weapon types (staves included) and one rank. Infinite-use weapons and Cards are never rolled.</div>
   <div id="pools"></div>
   <h2>Recent rolls</h2>
   <div id="hist"><span style="opacity:.6">None yet</span></div>
@@ -61,6 +66,33 @@
       "Items C": [["Concoction", 60], ["Elixir", 40]],
     };
     let pools = [], busy = false;
+    let DATA = { W: {}, I: {} };
+    const WTYPES = ["Sword", "Axe", "Lance", "Bow", "Anima", "Light", "Dark", "Staff"];
+
+    // ---- weapon selector: up to 5 types and one rank ----
+    const picked = () => [...document.querySelectorAll("#wtypes input:checked")].map((i) => i.dataset.t);
+    function weaponEntries() {
+      const types = picked(), r = $("wrank").value;
+      const w = Object.entries(DATA.W).filter(([, x]) => types.includes(x.type) && x.rank === r && x.durability != null).map(([name]) => ({ name }));   // no infinite-use weapons
+      const s = types.includes("Staff") ? Object.entries(DATA.I).filter(([, x]) => x.type === "Staff" && x.rank === r).map(([name]) => ({ name })) : [];
+      return [...w, ...s];
+    }
+    function updateWeapons() {
+      const n = weaponEntries().length;
+      $("wcount").textContent = picked().length ? `${n} possible` : "Pick a type";
+      $("wroll").disabled = !n;
+    }
+    function initWeapons() {
+      $("wtypes").innerHTML = WTYPES.map((t) => `<label style="margin-right:.8rem"><input type="checkbox" data-t="${t}"> ${t}</label>`).join("");
+      $("wrank").innerHTML = RANKS.map((r) => `<option>${r}</option>`).join("");
+      $("wtypes").addEventListener("change", (e) => {
+        if (picked().length > 5) { e.target.checked = false; $("msg").textContent = "Up to 5 weapon types at a time."; } else $("msg").textContent = "";
+        updateWeapons();
+      });
+      $("wrank").addEventListener("change", updateWeapons);
+      $("wroll").onclick = () => rollPool({ label: `Weapons ${$("wrank").value}: ${picked().join(", ")}`, entries: weaponEntries() });
+      updateWeapons();
+    }
     const history = [];
 
     async function loadData(url = "data.html") {
@@ -77,11 +109,6 @@
       const W = d.weapons || {}, I = d.items || {}, C = d.classes || {};
       const pick = (obj, f) => Object.entries(obj).filter(([, v]) => f(v)).map(([name]) => ({ name }));
       const out = [];
-      RANKS.forEach((r) => {
-        const w = pick(W, (x) => x.rank === r && x.durability != null), s = pick(I, (x) => x.type === "Staff" && x.rank === r);
-        out.push({ group: "items", label: `Weapons ${r}`, entries: w });
-        out.push({ group: "items", label: `Weapons ${r} + Staves`, entries: [...w, ...s] });
-      });
       Object.entries(ITEM_POOLS).forEach(([label, rows]) =>
         out.push({ group: "items", label, weighted: true, entries: rows.filter(([n]) => I[n]).map(([name, weight]) => ({ name, weight })) }));
       out.push({ group: "items", label: "Stat Booster", entries: pick(I, (x) => x.type === "Booster") });   // not Master Seal, not Antidote
@@ -109,7 +136,7 @@
     }
 
     function renderPools() {
-      const titles = { items: "Items and weapons", unpromoted: "Enemy classes: unpromoted", promoted: "Enemy classes: promoted", spirits: "Spirits" };
+      const titles = { items: "Items", unpromoted: "Enemy classes: unpromoted", promoted: "Enemy classes: promoted", spirits: "Spirits" };
       $("pools").innerHTML = ["items", "unpromoted", "promoted", "spirits"].map((g) =>
         `<h2>${titles[g]}</h2>` + pools.map((p, i) => (p.group === g
           ? `<button class="${g}" data-i="${i}" ${p.entries.length ? "" : "disabled"}>${esc(p.label)}</button>` : "")).join("")).join("");
@@ -159,7 +186,7 @@
     });
 
     Promise.all([loadData(), loadData("spirits.html").catch(() => null)]).then(([d, sp]) => {
-      pools = buildPools(d, sp); renderPools();
+      pools = buildPools(d, sp); renderPools(); DATA = { W: d.weapons || {}, I: d.items || {} }; initWeapons();
       if (Object.values(d.classes || {}).some((c) => !c.promotions)) $("msg").textContent = "data.html looks like an older copy (it has no promotions list). Re-upload it and refresh.";
       else if (!sp) $("msg").textContent = "Couldn't load spirits.html, so the spirit pools are missing. Keep it in the same folder as this page.";
     }).catch((e) => ($("msg").textContent = "Couldn't load data.html (" + ((e && e.message) || e) + "). Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
