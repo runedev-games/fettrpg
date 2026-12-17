@@ -6,6 +6,7 @@
 </head>
 <body>
 <p>Data file. Other pages read the JSON blocks below.</p>
+<p>Cards: usable by every class except the Mage, Shaman, Monk and Priest classlines. In battle they hit once at 100% accuracy, never crit, can't double and aren't counterattacked. Damage is the flat amount + Mag / 2 as magic damage, minus the target's Res. They aren't in the random pools.</p>
 <p>Staves: <code>exp</code> is the staff rank exp per use (Heal and Mend 1, Physic and Recover 2, Fortify 4) and <code>useExp</code> is the exp the wielder earns per use (reduced 25% if promoted).</p>
 <p>Weapon exp: each weapon has an <code>exp</code> value, earned per attempt whether it hits or misses. E and D rank weapons give 1, C and B give 2, A gives 3. Brave weapons give 1 per attempt and strike twice per attack.</p>
 
@@ -139,7 +140,11 @@
   "Talisman": {"type": "Booster", "durability": 1, "effect": "RES + 2"},
   "Goddess Icon": {"type": "Booster", "durability": 1, "effect": "LUK + 4"},
   "Body Ring": {"type": "Booster", "durability": 1, "effect": "CON + 2"},
-  "Boots": {"type": "Booster", "durability": 1, "effect": "MOV + 1"}
+  "Boots": {"type": "Booster", "durability": 1, "effect": "MOV + 1"},
+
+  "Spectre Card": {"type": "Card", "durability": 15, "weight": 0, "effect": "1-2 rng, deals 5 + magic / 2 as magic dmg, uncounterable, only for non-magic users. 1 hit only."},
+  "Reaper Card": {"type": "Card", "durability": 10, "weight": 0, "effect": "1-2 rng, deals 8 + magic / 2 as magic dmg, uncounterable, only for non-magic users. 1 hit only."},
+  "Daemon Card": {"type": "Card", "durability": 5, "weight": 0, "effect": "1-2 rng, deals 12 + magic / 2 as magic dmg, uncounterable, only for non-magic users. 1 hit only."}
 }
 </script>
 
