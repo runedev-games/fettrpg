@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FE TTRPG Spirit Training</title>
+  <style>
+    :root { color-scheme: light dark; --line: #8886; }
+    body { font-family: system-ui, sans-serif; margin: 1.2rem auto; max-width: 900px; padding: 0 1rem; }
+    textarea { width: 100%; height: 3rem; box-sizing: border-box; font-family: monospace; }
+    select, button { font: inherit; padding: .4rem .8rem; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); }
+    button:disabled { cursor: not-allowed; opacity: .5; }
+    #go { font-weight: 800; margin-top: .6rem; }
+    .ctl { display: flex; gap: 1rem; flex-wrap: wrap; margin: .6rem 0; }
+    .ctl label { display: flex; flex-direction: column; font-weight: 600; gap: .25rem; }
+    #who { min-height: 1.4rem; margin: .3rem 0; }
+    #preview { padding: .6rem .9rem; border: 1px dashed var(--line); border-radius: 10px; line-height: 1.7; min-height: 3rem; }
+    .pill { display: inline-block; padding: 0 .55rem; margin: 0 .3rem .15rem 0; border-radius: 10px; font-weight: 800; background: #8fd3ff; color: #0b2540; }
+    .pill.g { background: #ffc45c; }
+    #stage { position: relative; overflow: hidden; text-align: center; margin-top: .8rem; padding: 1rem; border-radius: 16px; background: radial-gradient(circle at 50% 0%, #2d3480, #151834); color: #fff; min-height: 15rem; }
+    #stage.flash { animation: flash .6s ease-out; }
+    @keyframes flash { 0% { box-shadow: 0 0 0 0 #ffd24aaa; } 40% { box-shadow: 0 0 60px 14px #ffd24acc; } 100% { box-shadow: 0 0 0 0 #ffd24a00; } }
+    #head { opacity: .85; min-height: 1.3rem; }
+    #dice { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; margin: .6rem 0; min-height: 96px; }
+    .col { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
+    .hexdie { width: 90px; height: 90px; display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 900; color: #222; background: #fff;
+      clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%); transition: background .3s, color .3s; }
+    .hexdie.rolling { animation: spin .5s linear infinite; }
+    .hexdie.boost { background: #ffd24a; animation: land .5s cubic-bezier(.2, 1.6, .4, 1); }
+    .hexdie.plain { background: #9aa0c0; animation: land .5s cubic-bezier(.2, 1.6, .4, 1); }
+    .hexdie.primary { background: #ff9d4a; animation: land .5s cubic-bezier(.2, 1.6, .4, 1); }
+    .hexdie.second { background: #6fb1ff; animation: land .5s cubic-bezier(.2, 1.6, .4, 1); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes land { 0% { transform: scale(.3) rotate(-90deg); } 100% { transform: scale(1) rotate(0); } }
+    .cap { font-size: .8rem; opacity: .85; min-height: 1.1rem; }
+    #big { font-size: 2.2rem; font-weight: 900; min-height: 2.8rem; }
+    #big.pop { color: #ffd24a; text-shadow: 0 0 18px #ffb300; animation: pop .55s cubic-bezier(.2, 1.7, .4, 1); }
+    #big.dull { color: #c8cbe6; animation: pop .4s ease-out; }
+    @keyframes pop { 0% { transform: scale(.2) rotate(-8deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+    #lines { font-size: 1.2rem; line-height: 1.8; }
+    #lines b { color: #6ee7a0; }
+    .spark { position: absolute; left: 50%; top: 8rem; width: 14px; height: 14px; background: #ffd24a; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); animation: spark .8s ease-out forwards; }
+    @keyframes spark { to { transform: translate(var(--dx), var(--dy)) rotate(180deg) scale(.2); opacity: 0; } }
+    #msg { min-height: 1.3rem; margin-top: .5rem; }
+  </style>
+</head>
+<body>
+  <h1>Spirit Training</h1>
+
+  <p>Paste the unit's stats code (its Luck stat is used for the boost chances).</p>
+  <textarea id="code" placeholder="Alder | Mercenary | 1 | 20 8 1 6 6 8 4 1 6 | 70 45 10 50 45 40 30 20 0"></textarea>
+  <div id="who"></div>
+
+  <div class="ctl">
+    <label>Mode <select id="mode">
+      <option value="mentor">Mentor</option><option value="train">Training</option><option value="stat">Stat Roll</option></select></label>
+    <label>Spirit <select id="spirit" disabled><option>Loading...</option></select></label>
+    <label>Bond <select id="bond"><option>None</option><option>C</option><option>B</option><option>A</option></select></label>
+  </div>
+
+  <div id="preview">Choose a spirit.</div>
+  <button id="go" disabled>Confirm and roll</button>
+  <div id="msg"></div>
+
+  <div id="stage">
+    <div id="head">Pick a mode, a spirit and a bond, then confirm.</div>
+    <div id="dice"></div>
+    <div id="big">&nbsp;</div>
+    <div id="lines"></div>
+  </div>
+
+  <script>
+    const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const clean = (s) => s.replace(/\s+/g, " ").trim();
+    const BOND_BONUS = { None: 0, C: 5, B: 10, A: 15 };       // added to Luck% for the lower boost
+    const BOND_EXP = { None: 3, C: 4, B: 5, A: 6 };           // Training EXP by bond
+    const BOND_DICE = { None: 0, C: 1, B: 2, A: 3 };          // Stat Roll dice by bond
+    const MULT = { mentor: [2, 3], train: [1.5, 2] };         // [lower boost, higher boost]
+    const GROUPS = [["redEnemies", "Red Enemy Spirits"], ["greenAllies", "Green Ally Spirits"], ["lordsOnly", "Lord Spirits"]];
+    let spirits = [], busy = false;
+
+    async function loadData(url) {
+      const html = await (await fetch(url + "?v=" + Date.now(), { cache: "no-store" })).text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const out = {};
+      doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
+        try { out[s.id] = JSON.parse(s.textContent); } catch (e) { console.error(`Bad JSON in "${s.id}"`, e); }
+      });
+      return out;
+    }
+
+    // the unit's Luck comes from its stats code (Name | Class | Level | HP Str Mag Skl Spd Lck Def Res Con | ...)
+    function readUnit() {
+      const p = $("code").value.split("|").map(clean), nums = (p[3] || "").split(/\s+/).map(Number);
+      if (p.length < 5 || nums.length !== STATS.length || nums.some(isNaN)) return null;
+      return { name: p[0], luck: nums[STATS.indexOf("lck")] };
+    }
+    const luckNow = () => { const u = readUnit(); return u ? u.luck : 0; };
+    const cur = () => spirits[Number($("spirit").value)];
+
+    // chances in percent on one d100: the top boost takes 1..high, the lower boost takes the next `mid` numbers
+    function odds(bond, luck) {
+      const high = bond === "A" ? Math.max(0, Math.min(100, luck)) : 0;
+      const mid = Math.max(0, Math.min(100 - high, luck + BOND_BONUS[bond]));
+      return { high, mid };
+    }
+    const pill = (t, cls = "") => `<span class="pill ${cls}">${t}</span>`;
+    const gains = (s) => Object.entries(s.mentor).map(([t, v]) => pill(`${esc(t)} +${v}`)).join("");
+
+    // ---- what the spirit gives, shown before anything is rolled ----
+    function renderPreview() {
+      const s = cur(), mode = $("mode").value, bond = $("bond").value, u = readUnit();
+      $("who").innerHTML = u ? `<b>${esc(u.name)}</b> &middot; Luck ${u.luck}` : ($("code").value.trim() ? "Couldn't read that code, so Luck counts as 0." : "No code yet, so Luck counts as 0.");
+      const stat = mode === "stat";
+      if (stat && bond === "None") { $("preview").textContent = "Stat Roll needs a bond of C or higher."; $("go").disabled = true; return; }
+      if (!s) { $("preview").textContent = "Choose a spirit."; $("go").disabled = true; return; }
+      let html = `<b>${esc(s.name)}</b> (${esc(s.class)})<br>`;
+      if (mode === "mentor") html += `Mentoring gives: ${gains(s)}`;
+      else if (mode === "train") html += `Training gives: ${gains(s)} and <b>EXP +${BOND_EXP[bond]}</b>`;
+      else html += `Stat Roll: ${BOND_DICE[bond]} ${BOND_DICE[bond] === 1 ? "die" : "dice"}, each one +1 to ${pill(esc(s.primary.toUpperCase()), "g")} (2 in 3) or ${pill(esc(s.secondary.toUpperCase()), "g")} (1 in 3)`;
+      $("preview").innerHTML = html; $("go").disabled = busy;
+    }
+
+    // ---- dice and effects ----
+    const dieEl = (cls = "hexdie rolling", text = "?") => { const d = document.createElement("div"); d.className = cls; d.textContent = text; return d; };
+    async function spin(el, faces, final, frames = 14) {
+      for (let i = 0; i < frames; i++) { el.textContent = 1 + Math.floor(Math.random() * faces); await sleep(35 + i * i * 1.3); }
+      el.textContent = final;
+    }
+    function sparks() {
+      $("stage").classList.remove("flash"); void $("stage").offsetWidth; $("stage").classList.add("flash");
+      for (let i = 0; i < 14; i++) {
+        const sp = document.createElement("span"), a = (i / 14) * Math.PI * 2, r = 110 + Math.random() * 70;
+        sp.className = "spark"; sp.style.setProperty("--dx", Math.cos(a) * r + "px"); sp.style.setProperty("--dy", Math.sin(a) * r + "px");
+        $("stage").appendChild(sp); setTimeout(() => sp.remove(), 900);
+      }
+    }
+    const roll = (n) => 1 + Math.floor(Math.random() * n);
+
+    // Mentor and Training share one roll; only the multipliers differ
+    async function boostRoll(s, mode, bond, luck) {
+      const [lowMult, highMult] = MULT[mode], o = odds(bond, luck), n = roll(100);
+      const mult = n <= o.high ? highMult : n <= o.high + o.mid ? lowMult : 1;
+      const cap = document.createElement("div"); cap.className = "cap";
+      cap.textContent = (o.high ? `x${highMult}: ${o.high}%  \u00b7  ` : "") + `x${lowMult}: ${o.mid}%`;
+      const col = document.createElement("div"); col.className = "col";
+      const die = dieEl(); col.appendChild(die); col.appendChild(cap); $("dice").appendChild(col);
+      await spin(die, 100, n);
+      die.className = "hexdie " + (mult > 1 ? "boost" : "plain");
+      $("big").className = mult > 1 ? "pop" : "dull";
+      $("big").textContent = mult > 1 ? `x${mult} BOOST!` : "No boost";
+      if (mult > 1) sparks();
+      const rows = Object.entries(s.mentor).map(([t, v]) => {
+        const f = Math.floor(v * mult);                                  // rounded down
+        return mult > 1 ? `${esc(t)} +${v} x${mult} = <b>${esc(t)} +${f}</b>` : `<b>${esc(t)} +${v}</b>`;
+      });
+      if (mode === "train") rows.push(`EXP <b>+${BOND_EXP[bond]}</b>`);
+      $("lines").innerHTML = rows.join("<br>");
+    }
+
+    // Stat Roll: one d3 per die, 1-2 is the primary stat and 3 is the secondary
+    async function statRoll(s, bond) {
+      const count = BOND_DICE[bond], got = {};
+      for (let i = 0; i < count; i++) {
+        const n = roll(3), key = n <= 2 ? s.primary : s.secondary;
+        const col = document.createElement("div"); col.className = "col";
+        const die = dieEl(), cap = document.createElement("div"); cap.className = "cap"; cap.innerHTML = "&nbsp;";
+        col.appendChild(die); col.appendChild(cap); $("dice").appendChild(col);
+        await spin(die, 3, n, 10);
+        die.className = "hexdie " + (n <= 2 ? "primary" : "second"); cap.textContent = key.toUpperCase() + " +1";
+        got[key] = (got[key] || 0) + 1; await sleep(350);
+      }
+      $("big").className = "pop"; $("big").textContent = Object.entries(got).map(([k, v]) => `${k.toUpperCase()} +${v}`).join("   ");
+      sparks();
+      $("lines").innerHTML = `${count} ${count === 1 ? "die" : "dice"}: ` + Object.entries(got).map(([k, v]) => `<b>${esc(k.toUpperCase())} +${v}</b>`).join(", ");
+    }
+
+    async function go() {
+      const s = cur(), mode = $("mode").value, bond = $("bond").value;
+      if (!s || busy || (mode === "stat" && bond === "None")) return;
+      busy = true; $("go").disabled = true;
+      $("dice").innerHTML = ""; $("lines").innerHTML = ""; $("big").className = ""; $("big").innerHTML = "&nbsp;";
+      $("head").textContent = `${s.name}  \u00b7  ${mode === "mentor" ? "Mentor" : mode === "train" ? "Training" : "Stat Roll"}  \u00b7  Bond ${bond}`;
+      if (mode === "stat") await statRoll(s, bond); else await boostRoll(s, mode, bond, luckNow());
+      busy = false; renderPreview();
+    }
+
+    ["code", "mode", "spirit", "bond"].forEach((id) => $(id).addEventListener(id === "code" ? "input" : "change", renderPreview));
+    $("go").onclick = go;
+
+    loadData("spirits.html").then((d) => {
+      spirits = GROUPS.flatMap(([key]) => d[key] || []);
+      let i = 0;
+      $("spirit").innerHTML = GROUPS.map(([key, label]) =>
+        `<optgroup label="${label}">${(d[key] || []).map((e) => `<option value="${i++}">${esc(e.name)}</option>`).join("")}</optgroup>`).join("");
+      $("spirit").disabled = false; renderPreview();
+    }).catch((e) => ($("msg").textContent = "Couldn't load spirits.html (" + ((e && e.message) || e) + "). Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
+  </script>
+</body>
+</html>
