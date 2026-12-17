@@ -334,7 +334,10 @@
       let exp, why, scaled = true;
       if (r.down === "p") { exp = "No EXP"; why = "Defeated"; }
       else if (r.down === "e") { exp = `+${fl(5)} <small>(+${fl(10)} if boss)</small>`; why = "Defeated the enemy"; }
-      else if (r.ds === "p" && r.hits.p === 0) { exp = "+1"; why = "Was attacked and did not hit back (flat 1, no multipliers)"; scaled = false; }   // a miss or no counter
+      else if (r.hits.p === 0) {                                                                                               // never landed a hit: flat 1, no multipliers
+        exp = "+1"; scaled = false;
+        why = (r.ds === "p" ? "Was attacked and did not hit back" : "Attacked but missed every attack") + " (flat 1, no multipliers)";
+      }
       else if (r.tries.p > 0) { exp = `+${fl(2)}`; why = "Attacked without defeating the enemy"; }                      // the same for 1, 2 or 4 hits
       else { exp = "+0"; why = "Did not take part"; }
       // weapon rank exp: earned for every attempt, hit or miss, and not scaled by level difference
