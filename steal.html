@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FE TTRPG Steal</title>
+  <style>
+    :root { color-scheme: light dark; --line: #8886; }
+    body { font-family: system-ui, sans-serif; margin: 1.2rem auto; max-width: 900px; padding: 0 1rem; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 700px) { .cols { grid-template-columns: 1fr; } }
+    h2 { margin: .4rem 0; font-size: 1.05rem; }
+    textarea { width: 100%; height: 4rem; box-sizing: border-box; font-family: monospace; }
+    .who { min-height: 2.6rem; margin: .3rem 0; line-height: 1.4; }
+    .bad { color: #d62f2f; }
+    button { font: inherit; padding: .5rem 1.2rem; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); font-weight: 800; margin-top: .6rem; }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    #stage { position: relative; overflow: hidden; text-align: center; margin-top: .8rem; padding: 1rem; border-radius: 16px; background: radial-gradient(circle at 50% 0%, #2d3480, #151834); color: #fff; min-height: 15rem; }
+    #stage.flash { animation: flash .6s ease-out; }
+    #stage.fail { animation: shake .5s; }
+    @keyframes flash { 0% { box-shadow: 0 0 0 0 #ffd24aaa; } 40% { box-shadow: 0 0 60px 14px #ffd24acc; } 100% { box-shadow: 0 0 0 0 #ffd24a00; } }
+    @keyframes shake { 20% { transform: translateX(-10px); } 40% { transform: translateX(10px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(6px); } }
+    #head { opacity: .85; min-height: 1.3rem; }
+    .hexdie { width: 100px; height: 100px; margin: .8rem auto .2rem; display: flex; align-items: center; justify-content: center; font-size: 2.2rem; font-weight: 900; color: #222; background: #fff;
+      clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%); transition: background .3s, color .3s; }
+    .hexdie.rolling { animation: spin .5s linear infinite; }
+    .hexdie.win { background: #ffd24a; animation: land .5s cubic-bezier(.2, 1.6, .4, 1); }
+    .hexdie.lose { background: #d65a5a; color: #fff; animation: land .5s cubic-bezier(.2, 1.6, .4, 1); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes land { 0% { transform: scale(.3) rotate(-90deg); } 100% { transform: scale(1) rotate(0); } }
+    #cap { font-size: .9rem; opacity: .85; min-height: 1.3rem; }
+    #big { font-size: 2.6rem; font-weight: 900; min-height: 3.4rem; margin-top: .4rem; }
+    #big.win { color: #ffd24a; text-shadow: 0 0 18px #ffb300; animation: pop .55s cubic-bezier(.2, 1.7, .4, 1); }
+    #big.lose { color: #c8cbe6; animation: pop .4s ease-out; }
+    @keyframes pop { 0% { transform: scale(.2) rotate(-8deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+    .spark { position: absolute; left: 50%; top: 7rem; width: 14px; height: 14px; background: #ffd24a; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); animation: spark .8s ease-out forwards; }
+    @keyframes spark { to { transform: translate(var(--dx), var(--dy)) rotate(180deg) scale(.2); opacity: 0; } }
+  </style>
+</head>
+<body>
+  <h1>Steal</h1>
+
+  <div class="cols">
+    <div>
+      <h2>Thief</h2>
+      <textarea id="a" placeholder="Gaius | Thief | 5 | 20 6 0 8 12 5 4 1 5 | 70 45 0 50 60 40 30 20 0"></textarea>
+      <div class="who" id="wa"></div>
+    </div>
+    <div>
+      <h2>Steal from</h2>
+      <textarea id="b" placeholder="Goon | Lance Knight | 3 | 22 6 1 5 8 3 4 2 7 | 50 50 0 0 0 0 0 0 0"></textarea>
+      <div class="who" id="wb"></div>
+    </div>
+  </div>
+
+  <button id="go" disabled>Attempt steal</button>
+
+  <div id="stage">
+    <div id="head">Paste both units, then attempt the steal.</div>
+    <div id="die" class="hexdie">?</div>
+    <div id="cap">&nbsp;</div>
+    <div id="big">&nbsp;</div>
+  </div>
+
+  <script>
+    const STATS = ["hp", "str", "mag", "skl", "spd", "lck", "def", "res", "con"];
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const clean = (s) => s.replace(/\s+/g, " ").trim();
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let busy = false;
+
+    function parse(text) {
+      const p = text.split("|").map(clean), nums = (p[3] || "").split(/\s+/).map(Number);
+      if (p.length < 5 || nums.length !== STATS.length || nums.some(isNaN)) return null;
+      const parts = p[1].split(">").map(clean);
+      return { name: p[0], base: parts[0], cls: parts[parts.length - 1], promoted: parts.length > 1, spd: nums[STATS.indexOf("spd")] };
+    }
+    // Thief, and the promotions that come from Thief. A bare "Assassin" could also have come from Myrmidon, so it needs "Thief > Assassin".
+    function thiefCheck(u) {
+      if (u.base === "Thief" || u.cls === "Trickster") return { ok: true };
+      if (u.cls === "Assassin" && !u.promoted) return { ok: false, why: 'Write the class as "Thief > Assassin" so it is clear this Assassin came from Thief.' };
+      return { ok: false, why: `${u.name} is not a thief (${u.cls}). Only a Thief or its promotions can steal.` };
+    }
+
+    // faster than the target = 100%, equal Spd = 92%, then 8% less for every point the target is above, never below 0%
+    function chance(thiefSpd, targetSpd) {
+      if (thiefSpd > targetSpd) return 100;
+      return Math.max(0, 92 - 8 * (targetSpd - thiefSpd));
+    }
+
+    function refresh() {
+      const a = parse($("a").value), b = parse($("b").value);
+      const show = (el, u, textarea, thief) => {
+        if (!textarea.value.trim()) { el.innerHTML = ""; return; }
+        if (!u) { el.innerHTML = '<span class="bad">Couldn\'t read that code (need Name | Class | Level | 9 stats | 9 growths).</span>'; return; }
+        const c = thief ? thiefCheck(u) : { ok: true };
+        el.innerHTML = `<b>${esc(u.name)}</b> &middot; ${esc(u.base)}${u.promoted ? " &gt; " + esc(u.cls) : ""} &middot; Spd ${u.spd}` + (c.ok ? "" : `<br><span class="bad">${esc(c.why)}</span>`);
+      };
+      show($("wa"), a, $("a"), true); show($("wb"), b, $("b"), false);
+      $("go").disabled = !(a && b && thiefCheck(a).ok) || busy;
+    }
+
+    async function attempt() {
+      const a = parse($("a").value), b = parse($("b").value);
+      if (!a || !b || !thiefCheck(a).ok || busy) return;
+      busy = true; $("go").disabled = true;
+      const pct = chance(a.spd, b.spd), n = 1 + Math.floor(Math.random() * 100), won = n <= pct;
+      const die = $("die");
+      $("head").textContent = `${a.name} tries to steal from ${b.name}`;
+      $("big").className = ""; $("big").innerHTML = "&nbsp;"; $("stage").classList.remove("flash", "fail");
+      $("cap").textContent = `Steal chance ${pct}%`;
+      die.className = "hexdie rolling";
+      for (let i = 0; i < 16; i++) { die.textContent = 1 + Math.floor(Math.random() * 100); await sleep(35 + i * i * 1.4); }
+      die.textContent = n; die.className = "hexdie " + (won ? "win" : "lose");
+      $("big").className = won ? "win" : "lose";
+      $("big").textContent = won ? "Stealed!" : "Unable to steal...";
+      void $("stage").offsetWidth;
+      if (won) {
+        $("stage").classList.add("flash");
+        for (let i = 0; i < 14; i++) {
+          const sp = document.createElement("span"), ang = (i / 14) * Math.PI * 2, r = 110 + Math.random() * 70;
+          sp.className = "spark"; sp.style.setProperty("--dx", Math.cos(ang) * r + "px"); sp.style.setProperty("--dy", Math.sin(ang) * r + "px");
+          $("stage").appendChild(sp); setTimeout(() => sp.remove(), 900);
+        }
+      } else $("stage").classList.add("fail");
+      busy = false; refresh();
+    }
+
+    $("a").addEventListener("input", refresh); $("b").addEventListener("input", refresh);
+    $("go").onclick = attempt;
+  </script>
+</body>
+</html>
