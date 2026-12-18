@@ -33,6 +33,8 @@
     #big.win { color: #ffd24a; text-shadow: 0 0 18px #ffb300; animation: pop .55s cubic-bezier(.2, 1.7, .4, 1); }
     #big.lose { color: #c8cbe6; animation: pop .4s ease-out; }
     @keyframes pop { 0% { transform: scale(.2) rotate(-8deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+    #exp { font-size: 1.6rem; font-weight: 800; color: #6ee7a0; min-height: 2.2rem; }
+    #exp.show { animation: pop .5s cubic-bezier(.2, 1.7, .4, 1); }
     .spark { position: absolute; left: 50%; top: 7rem; width: 14px; height: 14px; background: #ffd24a; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); animation: spark .8s ease-out forwards; }
     @keyframes spark { to { transform: translate(var(--dx), var(--dy)) rotate(180deg) scale(.2); opacity: 0; } }
   </style>
@@ -60,6 +62,7 @@
     <div id="die" class="hexdie">?</div>
     <div id="cap">&nbsp;</div>
     <div id="big">&nbsp;</div>
+    <div id="exp">&nbsp;</div>
   </div>
 
   <script>
@@ -68,6 +71,7 @@
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const clean = (s) => s.replace(/\s+/g, " ").trim();
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const STEAL_EXP = 4;                          // a successful steal always gives 4 EXP
     let busy = false;
 
     function parse(text) {
@@ -108,13 +112,14 @@
       const pct = chance(a.spd, b.spd), n = 1 + Math.floor(Math.random() * 100), won = n <= pct;
       const die = $("die");
       $("head").textContent = `${a.name} tries to steal from ${b.name}`;
-      $("big").className = ""; $("big").innerHTML = "&nbsp;"; $("stage").classList.remove("flash", "fail");
+      $("big").className = ""; $("big").innerHTML = "&nbsp;"; $("exp").className = ""; $("exp").innerHTML = "&nbsp;"; $("stage").classList.remove("flash", "fail");
       $("cap").textContent = `Steal chance ${pct}%`;
       die.className = "hexdie rolling";
       for (let i = 0; i < 16; i++) { die.textContent = 1 + Math.floor(Math.random() * 100); await sleep(35 + i * i * 1.4); }
       die.textContent = n; die.className = "hexdie " + (won ? "win" : "lose");
       $("big").className = won ? "win" : "lose";
       $("big").textContent = won ? "Stolen!" : "Unable to steal...";
+      if (won) { $("exp").textContent = `EXP +${STEAL_EXP}`; $("exp").className = "show"; }
       void $("stage").offsetWidth;
       if (won) {
         $("stage").classList.add("flash");
