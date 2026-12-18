@@ -76,9 +76,10 @@
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const clean = (s) => s.replace(/\s+/g, " ").trim();
     const BOND_BONUS = { None: 0, C: 5, B: 10, A: 15 };       // added to Luck% for the lower boost
-    const BOND_EXP = { None: 3, C: 4, B: 5, A: 6 };           // Training EXP by bond
+    const BOND_EXP = { None: 4, C: 6, B: 8, A: 10 };          // Training EXP by bond
     const BOND_DICE = { None: 0, C: 1, B: 2, A: 3 };          // Stat Roll dice by bond
-    const MULT = { mentor: [2, 3], train: [1.5, 2] };         // [lower boost, higher boost]
+    const MENTOR_PLUS = [0, 1, 2];                            // Mentoring: nothing, Great (+1 to every listed weapon rank), Perfect (+2)
+    const TRAIN_MULT = [1, 1.5, 2];                           // Training: nothing, Great (x1.5 EXP), Perfect (x2 EXP)
     const GROUPS = [["redEnemies", "Red Enemy Spirits"], ["greenAllies", "Green Ally Spirits"], ["lordsOnly", "Lord Spirits"]];
     let spirits = [], busy = false;
 
@@ -101,11 +102,12 @@
     const luckNow = () => { const u = readUnit(); return u ? u.luck : 0; };
     const cur = () => spirits[Number($("spirit").value)];
 
-    // chances in percent on one d100: the top boost takes 1..high, the lower boost takes the next `mid` numbers
+    // chances in percent on one d100: Perfect takes 1..high and Great takes the next `mid` numbers.
+    // Great is Luck% (+ bond bonus); Perfect only exists at bond A and is a quarter as likely as Great, rounded down.
     function odds(bond, luck) {
-      const high = bond === "A" ? Math.max(0, Math.min(100, luck)) : 0;
-      const mid = Math.max(0, Math.min(100 - high, luck + BOND_BONUS[bond]));
-      return { high, mid };
+      const great = Math.max(0, Math.min(100, luck + BOND_BONUS[bond]));
+      const high = bond === "A" ? Math.floor(great / 4) : 0;
+      return { high, mid: Math.min(great, 100 - high) };
     }
     const pill = (t, cls = "") => `<span class="pill ${cls}">${t}</span>`;
     const gains = (s) => Object.entries(s.mentor).map(([t, v]) => pill(`${esc(t)} +${v}`)).join("");
@@ -119,7 +121,7 @@
       if (!s) { $("preview").textContent = "Choose a spirit."; $("go").disabled = true; return; }
       let html = `<b>${esc(s.name)}</b> (${esc(s.class)})<br>`;
       if (mode === "mentor") html += `Mentoring gives: ${gains(s)}`;
-      else if (mode === "train") html += `Training gives: ${gains(s)} and <b>EXP +${BOND_EXP[bond]}</b>`;
+      else if (mode === "train") html += `Training gives: <b>EXP +${BOND_EXP[bond]}</b>`;
       else html += `Stat Roll: ${BOND_DICE[bond]} ${BOND_DICE[bond] === 1 ? "die" : "dice"}, each one +1 to ${pill(esc(s.primary.toUpperCase()), "g")} (2 in 3) or ${pill(esc(s.secondary.toUpperCase()), "g")} (1 in 3)`;
       $("preview").innerHTML = html; $("go").disabled = busy;
     }
@@ -140,24 +142,27 @@
     }
     const roll = (n) => 1 + Math.floor(Math.random() * n);
 
-    // Mentor and Training share one roll; only the multipliers differ
+    // Mentor and Training share one roll. Mentoring adds +1 / +2 to every listed weapon rank; Training multiplies its EXP by 1.5 / 2.
     async function boostRoll(s, mode, bond, luck) {
-      const [lowMult, highMult] = MULT[mode], o = odds(bond, luck), n = roll(100);
-      const mult = n <= o.high ? highMult : n <= o.high + o.mid ? lowMult : 1;
+      const o = odds(bond, luck), n = roll(100), word = mode === "mentor" ? "Mentoring" : "Training";
+      const level = n <= o.high ? 2 : n <= o.high + o.mid ? 1 : 0;            // 0 none, 1 Great, 2 Perfect
       const cap = document.createElement("div"); cap.className = "cap";
-      cap.textContent = (o.high ? `x${highMult}: ${o.high}%  \u00b7  ` : "") + `x${lowMult}: ${o.mid}%`;
+      cap.textContent = (o.high ? `Perfect: ${o.high}%  \u00b7  ` : "") + `Great: ${o.mid}%`;
       const col = document.createElement("div"); col.className = "col";
       const die = dieEl(); col.appendChild(die); col.appendChild(cap); $("dice").appendChild(col);
       await spin(die, 100, n);
-      die.className = "hexdie " + (mult > 1 ? "boost" : "plain");
-      $("big").className = mult > 1 ? "pop" : "dull";
-      $("big").textContent = mult > 1 ? `x${mult} BOOST!` : "No boost";
-      if (mult > 1) sparks();
-      const rows = Object.entries(s.mentor).map(([t, v]) => {
-        const f = Math.floor(v * mult);                                  // rounded down
-        return mult > 1 ? `${esc(t)} +${v} x${mult} = <b>${esc(t)} +${f}</b>` : `<b>${esc(t)} +${v}</b>`;
-      });
-      if (mode === "train") rows.push(`EXP <b>+${BOND_EXP[bond]}</b>`);
+      die.className = "hexdie " + (level ? "boost" : "plain");
+      $("big").className = level ? "pop" : "dull";
+      $("big").textContent = level === 2 ? `Perfect ${word}!` : level === 1 ? `Great ${word}!` : "No boost";
+      if (level) sparks();
+      let rows;
+      if (mode === "mentor") {
+        const plus = MENTOR_PLUS[level];
+        rows = Object.entries(s.mentor).map(([t, v]) => (plus ? `${esc(t)} +${v} +${plus} = <b>${esc(t)} +${v + plus}</b>` : `<b>${esc(t)} +${v}</b>`));
+      } else {
+        const base = BOND_EXP[bond], mult = TRAIN_MULT[level];
+        rows = [mult > 1 ? `EXP +${base} x${mult} = <b>EXP +${Math.floor(base * mult)}</b>` : `EXP <b>+${base}</b>`];
+      }
       $("lines").innerHTML = rows.join("<br>");
     }
 
