@@ -25,6 +25,7 @@
     .pin { width: 5.5rem; padding: .25rem .4rem; }
     .gp { min-width: 6.5rem; font-weight: 700; }
     .empty { opacity: .55; padding: .4rem 0; }
+    .row.empty { opacity: .45; }
     .code { display: flex; gap: .5rem; margin-top: .6rem; }
     .code input { flex: 1; min-width: 0; font-family: monospace; padding: .4rem .5rem; }
   </style>
@@ -48,9 +49,10 @@
   <textarea id="invcode" placeholder="Alder | Iron Sword (17), Vulnerary (3)"></textarea>
   <div class="adder">
     <label>Name <input id="uname" placeholder="Unit"></label>
-    <label>Slots <input id="slots" type="number" min="1" value="5"></label>
+    <label>Slots <input id="slots" type="number" min="1" value="6"></label>
   </div>
   <div id="inv"></div>
+  <div id="note" style="color:#c98a00;min-height:1.2rem;margin-top:.3rem"></div>
   <div class="code"><input id="out" readonly placeholder="Remaining inventory code"><button id="copyInv">Copy</button></div>
 
   <script>
@@ -81,15 +83,15 @@
     const gold = () => Math.max(0, parseInt($("gold").value) || 0);
     const setGold = (g) => { $("gold").value = g; };
     const disc = () => Math.max(0, Math.min(100, parseInt($("disc").value) || 0));
-    const slots = () => Math.max(1, parseInt($("slots").value) || 5);
+    const slots = () => Math.max(1, parseInt($("slots").value) || 6);
     // a "price" field on an item in data.html wins; until those exist, a price typed on this page is used
     const hasDataPrice = (n) => ALL[n] && typeof ALL[n].price === "number";
     const priceOf = (n) => (hasDataPrice(n) ? ALL[n].price : manual[n] != null && manual[n] !== "" ? Number(manual[n]) : null);
     const buyPrice = (n) => { const p = priceOf(n); return p == null ? null : Math.floor((p * (100 - disc())) / 100); };      // discount rounds down
-    const sellPrice = (it) => {                                                                                              // price x the share of durability left, rounded down
+    const sellPrice = (it) => {                                                                                              // half the price x the share of durability left, rounded down
       const p = priceOf(it.name), max = ALL[it.name] && ALL[it.name].durability;
       if (p == null) return null;
-      return max == null || it.uses == null ? p : Math.floor(p * Math.min(1, it.uses / max));
+      return Math.floor((p / 2) * (max == null || it.uses == null ? 1 : Math.min(1, it.uses / max)));
     };
 
     const priceCell = (n) => (hasDataPrice(n) ? `<span class="gp">${ALL[n].price}g</span>`
@@ -108,7 +110,9 @@
         const w = ALL[it.name], sp = sellPrice(it);
         return `<div class="row"><span class="nm">${esc(it.name)}</span><small>${it.uses == null ? "&infin;" : it.uses + (w && w.durability != null ? "/" + w.durability : "")}</small>${priceCell(it.name)}
           <span class="gp">${sp == null ? "no price" : "sells for " + sp + "g"}</span><button data-sell="${i}" ${sp == null ? "disabled" : ""}>Sell</button></div>`;
-      }).join("") : '<div class="empty">Empty inventory.</div>';
+      }).join("") : "";
+      $("inv").innerHTML += Array.from({ length: Math.max(0, slots() - inv.length) }, (_, k) => `<div class="row empty">Slot ${inv.length + k + 1}: (empty)</div>`).join("");
+      $("note").textContent = inv.length > 5 ? "Heads up: the inventory page only holds 5 items, so sell or move one before pasting this code there." : "";
       const name = clean($("uname").value) || "Unit";
       $("out").value = `${name} | ${inv.map((i) => (i.uses == null ? i.name : `${i.name} (${i.uses})`)).join(", ")}`;
     }
