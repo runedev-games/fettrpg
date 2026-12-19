@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FE TTRPG Shop</title>
+  <style>
+    :root { color-scheme: light dark; --line: #8886; }
+    body { font-family: system-ui, sans-serif; margin: 1.2rem auto; max-width: 900px; padding: 0 1rem; }
+    h2 { margin: 1.3rem 0 .4rem; font-size: 1.1rem; }
+    input, select, button, textarea { font: inherit; }
+    button { cursor: pointer; padding: .35rem .8rem; border-radius: 8px; border: 1px solid var(--line); }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    textarea { width: 100%; height: 3rem; box-sizing: border-box; font-family: monospace; }
+    .bar { display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap; }
+    .bar label { display: flex; flex-direction: column; font-weight: 600; gap: .2rem; }
+    #gold { width: 9rem; font-size: 1.4rem; font-weight: 800; color: #c98a00; padding: .25rem .5rem; }
+    #disc, #slots { width: 5rem; padding: .3rem .4rem; }
+    #uname { padding: .3rem .4rem; }
+    #msg { min-height: 1.4rem; margin: .5rem 0; }
+    .adder { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .4rem 0; }
+    .row { display: flex; align-items: center; gap: .7rem; padding: .35rem 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+    .row .nm { font-weight: 700; min-width: 9rem; }
+    .row small { flex: 1; min-width: 9rem; opacity: .7; }
+    .pin { width: 5.5rem; padding: .25rem .4rem; }
+    .gp { min-width: 6.5rem; font-weight: 700; }
+    .empty { opacity: .55; padding: .4rem 0; }
+    .code { display: flex; gap: .5rem; margin-top: .6rem; }
+    .code input { flex: 1; min-width: 0; font-family: monospace; padding: .4rem .5rem; }
+  </style>
+</head>
+<body>
+  <h1>Shop</h1>
+
+  <div class="bar">
+    <label>Gold <input id="gold" type="number" min="0" value="0"></label>
+    <button id="copyGold">Copy gold</button>
+    <label>Discount % <input id="disc" type="number" min="0" max="100" value="0"></label>
+  </div>
+  <div style="font-size:.85rem;opacity:.75;margin-top:.3rem">The gold box is the gold code: just a number. It changes with every purchase and sale. A discount of 2 takes 2% off, rounded down.</div>
+  <div id="msg"></div>
+
+  <h2>Shop stock</h2>
+  <div class="adder"><select id="itemSel" disabled><option>Loading...</option></select><button id="addStock" disabled>Add to shop</button></div>
+  <div id="stock"></div>
+
+  <h2>Unit inventory</h2>
+  <textarea id="invcode" placeholder="Alder | Iron Sword (17), Vulnerary (3)"></textarea>
+  <div class="adder">
+    <label>Name <input id="uname" placeholder="Unit"></label>
+    <label>Slots <input id="slots" type="number" min="1" value="5"></label>
+  </div>
+  <div id="inv"></div>
+  <div class="code"><input id="out" readonly placeholder="Remaining inventory code"><button id="copyInv">Copy</button></div>
+
+  <script>
+    const KEY = "fe-shop-v1";
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const clean = (s) => s.replace(/\s+/g, " ").trim();
+    let ALL = {};              // weapons and items from data.html
+    let stock = [];            // names on sale in this shop
+    let manual = {};           // prices typed in by hand, until data.html has a "price" for the item
+    let inv = [];              // the unit's inventory: [{ name, uses }]
+
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { stock = s.stock || []; manual = s.manual || {}; $("disc").value = s.disc || 0; } } catch (e) {}
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ stock, manual, disc: $("disc").value })); } catch (e) {} };
+    const say = (t) => ($("msg").textContent = t);
+
+    async function loadData(url = "data.html") {
+      const html = await (await fetch(url + "?v=" + Date.now(), { cache: "no-store" })).text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const out = {};
+      doc.querySelectorAll('script[type="application/json"]').forEach((s) => {
+        try { out[s.id] = JSON.parse(s.textContent); } catch (e) { console.error(`Bad JSON in "${s.id}"`, e); }
+      });
+      return out;
+    }
+
+    // ---- money ----
+    const gold = () => Math.max(0, parseInt($("gold").value) || 0);
+    const setGold = (g) => { $("gold").value = g; };
+    const disc = () => Math.max(0, Math.min(100, parseInt($("disc").value) || 0));
+    const slots = () => Math.max(1, parseInt($("slots").value) || 5);
+    // a "price" field on an item in data.html wins; until those exist, a price typed on this page is used
+    const hasDataPrice = (n) => ALL[n] && typeof ALL[n].price === "number";
+    const priceOf = (n) => (hasDataPrice(n) ? ALL[n].price : manual[n] != null && manual[n] !== "" ? Number(manual[n]) : null);
+    const buyPrice = (n) => { const p = priceOf(n); return p == null ? null : Math.floor((p * (100 - disc())) / 100); };      // discount rounds down
+    const sellPrice = (it) => {                                                                                              // price x the share of durability left, rounded down
+      const p = priceOf(it.name), max = ALL[it.name] && ALL[it.name].durability;
+      if (p == null) return null;
+      return max == null || it.uses == null ? p : Math.floor(p * Math.min(1, it.uses / max));
+    };
+
+    const priceCell = (n) => (hasDataPrice(n) ? `<span class="gp">${ALL[n].price}g</span>`
+      : `<input class="pin" type="number" min="0" data-price="${esc(n)}" value="${manual[n] != null ? esc(manual[n]) : ""}" placeholder="price" title="No price in data.html yet">`);
+    const info = (n) => { const w = ALL[n]; return w ? `${w.type}${w.rank ? " " + w.rank : ""}` : ""; };
+
+    function render() {
+      $("stock").innerHTML = stock.length ? stock.map((n, i) => {
+        const bp = buyPrice(n);
+        return `<div class="row"><span class="nm">${esc(n)}</span><small>${esc(info(n))}</small>${priceCell(n)}
+          <span class="gp">${bp == null ? "no price" : bp + "g" + (disc() ? ` <small>(-${disc()}%)</small>` : "")}</span>
+          <button data-buy="${esc(n)}" ${bp == null ? "disabled" : ""}>Buy</button><button data-rs="${i}" title="Take off the shop">&#10005;</button></div>`;
+      }).join("") : '<div class="empty">Nothing for sale yet. Add items above.</div>';
+
+      $("inv").innerHTML = inv.length ? inv.map((it, i) => {
+        const w = ALL[it.name], sp = sellPrice(it);
+        return `<div class="row"><span class="nm">${esc(it.name)}</span><small>${it.uses == null ? "&infin;" : it.uses + (w && w.durability != null ? "/" + w.durability : "")}</small>${priceCell(it.name)}
+          <span class="gp">${sp == null ? "no price" : "sells for " + sp + "g"}</span><button data-sell="${i}" ${sp == null ? "disabled" : ""}>Sell</button></div>`;
+      }).join("") : '<div class="empty">Empty inventory.</div>';
+      const name = clean($("uname").value) || "Unit";
+      $("out").value = `${name} | ${inv.map((i) => (i.uses == null ? i.name : `${i.name} (${i.uses})`)).join(", ")}`;
+    }
+
+    // ---- unit inventory code: Name | Item (uses), Item, ... ----
+    function readInv() {
+      const text = $("invcode").value, hasName = text.includes("|");
+      const body = hasName ? text.slice(text.indexOf("|") + 1) : text;
+      if (hasName) $("uname").value = clean(text.slice(0, text.indexOf("|")));
+      const bad = [];
+      inv = body.split(",").map(clean).filter(Boolean).map((tok) => {
+        const m = tok.match(/^(.*?)\s*\((\d+)\)$/), raw = clean(m ? m[1] : tok);
+        const key = Object.keys(ALL).find((n) => n.toLowerCase() === raw.toLowerCase());
+        if (!key) { bad.push(raw); return null; }
+        return { name: key, uses: m ? Number(m[2]) : ALL[key].durability };
+      }).filter(Boolean);
+      say(bad.length ? `Unknown items skipped: ${bad.join(", ")}.` : "");
+      render();
+    }
+
+    // ---- clicks ----
+    $("stock").addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      if (b.dataset.rs !== undefined) { stock.splice(Number(b.dataset.rs), 1); save(); render(); return; }
+      const n = b.dataset.buy, bp = buyPrice(n);
+      if (bp == null) return say("Set a price first.");
+      if (gold() < bp) return say(`Not enough gold: ${n} costs ${bp}g and there is ${gold()}g.`);
+      if (inv.length >= slots()) return say(`The inventory is full (${slots()} slots).`);
+      setGold(gold() - bp);
+      inv.push({ name: n, uses: ALL[n].durability });
+      say(`Bought ${n} for ${bp}g.`); render();
+    });
+    $("inv").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-sell]");
+      if (!b || b.disabled) return;
+      const i = Number(b.dataset.sell), it = inv[i], sp = sellPrice(it);
+      if (sp == null) return say("Set a price first.");
+      setGold(gold() + sp); inv.splice(i, 1);
+      say(`Sold ${it.name} for ${sp}g.`); render();
+    });
+    // a price typed in for an item that has none in the data
+    document.addEventListener("change", (e) => {
+      const n = e.target.dataset && e.target.dataset.price;
+      if (n === undefined) return;
+      manual[n] = e.target.value === "" ? null : Math.max(0, Math.floor(Number(e.target.value)));
+      save(); render();
+    });
+
+    $("addStock").onclick = () => {
+      const n = $("itemSel").value;
+      if (n && !stock.includes(n)) { stock.push(n); save(); render(); }
+    };
+    $("disc").addEventListener("input", () => { save(); render(); });
+    $("invcode").addEventListener("input", readInv);
+    $("uname").addEventListener("input", render);
+    $("slots").addEventListener("input", render);
+    for (const [btn, src] of [["copyGold", "gold"], ["copyInv", "out"]]) {
+      $(btn).onclick = async () => {
+        const b = $(btn), text = $(src).value;
+        try { await navigator.clipboard.writeText(text); b.textContent = "Copied!"; } catch (err) { $(src).select(); b.textContent = "Press Ctrl+C"; }
+        setTimeout(() => (b.textContent = btn === "copyGold" ? "Copy gold" : "Copy"), 1500);
+      };
+    }
+
+    render();
+    loadData().then((d) => {
+      ALL = { ...(d.weapons || {}), ...(d.items || {}) };
+      const groups = {};
+      Object.entries(ALL).forEach(([n, w]) => (groups[w.type] = groups[w.type] || []).push(`<option value="${esc(n)}">${esc(n)}${w.rank ? ` (${w.rank})` : ""}</option>`));
+      $("itemSel").innerHTML = Object.entries(groups).map(([t, o]) => `<optgroup label="${esc(t)}">${o.join("")}</optgroup>`).join("");
+      $("itemSel").disabled = false; $("addStock").disabled = false;
+      stock = stock.filter((n) => ALL[n]);                          // drop anything that no longer exists in the data
+      readInv();
+    }).catch((e) => say("Couldn't load data.html (" + ((e && e.message) || e) + "). Keep it in the same folder as this page, and open this page through GitHub Pages or a local server."));
+  </script>
+</body>
+</html>
