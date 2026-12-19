@@ -29,6 +29,20 @@
       50%  { transform: rotate(360deg) scale(1.2); }
       100% { transform: rotate(720deg) scale(1); }
     }
+    .expsec { border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; margin: .6rem 0 1.2rem; }
+    .expsec h2 { margin: 0 0 .4rem; font-size: 1.1rem; }
+    .expsec textarea { height: 2.6rem; }
+    .expsec .line { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-top: .4rem; }
+    .ebar { height: 10px; width: 220px; background: #8883; border-radius: 6px; overflow: hidden; }
+    .ebar i { display: block; height: 100%; background: #6b8cff; transition: width .5s; }
+    #lvpop { position: relative; overflow: hidden; margin-top: .6rem; border-radius: 14px; text-align: center; background: radial-gradient(circle at 50% 0%, #2d3480, #151834); color: #fff; }
+    #lvpop.on { padding: 1rem; animation: lvflash .7s ease-out; }
+    #lvpop .big { font-size: 2.4rem; font-weight: 900; color: #ffd24a; text-shadow: 0 0 18px #ffb300; animation: lvpop .55s cubic-bezier(.2, 1.7, .4, 1); }
+    #lvpop .lv { font-size: 1.5rem; font-weight: 800; margin: .2rem 0; }
+    @keyframes lvpop { 0% { transform: scale(.2) rotate(-8deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+    @keyframes lvflash { 0% { box-shadow: 0 0 0 0 #ffd24aaa; } 40% { box-shadow: 0 0 50px 10px #ffd24acc; } 100% { box-shadow: 0 0 0 0 #ffd24a00; } }
+    .lvspark { position: absolute; left: 50%; top: 2.2rem; width: 14px; height: 14px; background: #ffd24a; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); animation: lvspark .8s ease-out forwards; }
+    @keyframes lvspark { to { transform: translate(var(--dx), var(--dy)) rotate(180deg) scale(.2); opacity: 0; } }
     .code { display: flex; gap: .5rem; margin-top: .6rem; }
     .code input { flex: 1; min-width: 0; font-family: monospace; padding: .35rem .5rem; }
     .code button { margin: 0; }
@@ -39,6 +53,21 @@
 </head>
 <body>
   <h1>Growths</h1>
+
+  <div class="expsec">
+    <h2>Add EXP</h2>
+    <div style="font-size:.9rem;opacity:.8">Paste a level code like <code>Alder | Mercenary | 5 | 12/26</code> (name, class, level, current/max EXP), or a normal character code and its EXP counts as 0.
+      EXP to level up is 10 at Lv 1, +4 for every level after that. A promoted class counts as 20 + its level.</div>
+    <textarea id="lvcode" placeholder="Alder | Mercenary | 5 | 12/26"></textarea>
+    <div class="line">
+      <select id="lvpick"><option value="">Load a unit from the list...</option></select>
+      <label>EXP to add <input id="expAmt" type="number" min="1" value="10" style="width:5rem"></label>
+      <button id="expAdd">Add EXP</button>
+      <button id="lvcopy">Copy code</button>
+    </div>
+    <div id="lvinfo" style="margin-top:.4rem"></div>
+    <div id="lvpop"></div>
+  </div>
 
   <p>Paste one line per unit: <code>Name | Class | Level | HP Str Mag Skl Spd Lck Def Res Con | growth rates in the same order</code></p>
   <textarea id="paste" placeholder="Alder | Lord | 1 | 18 5 1 6 6 5 4 1 6 | 70 45 10 50 45 40 30 20 0"></textarea>
@@ -208,6 +237,94 @@
       const ok = await copyText(units.map(line).join("\n"));
       document.getElementById("msg").textContent = ok ? "All lines copied." : "Couldn't copy automatically.";
     };
+
+    // ---- Add EXP section ----
+    const cl = (s) => s.replace(/\s+/g, " ").trim();
+    const expNeed = (eff) => 10 + 4 * (eff - 1);                       // EXP from this level to the next: 10 at Lv 1, then +4 per level
+    const effLevel = (u) => (u.promoted ? 20 : 0) + u.level;           // a promoted class counts as 20 + its level
+    function readLevel(text) {
+      const p = text.split("|").map(cl), isExp = (t) => /^\d+\s*\/\s*\d+$/.test(t || "");
+      const nums = (t) => (t || "").split(/\s+/).map(Number);
+      let name = "Unit", cls, lvl, cur = 0;
+      if (p.length >= 4 && isExp(p[3])) { name = p[0]; cls = p[1]; lvl = p[2]; cur = +p[3].split("/")[0]; }          // Name | Class | Level | cur/max
+      else if (p.length === 3 && isExp(p[2])) { cls = p[0]; lvl = p[1]; cur = +p[2].split("/")[0]; }               // Class | Level | cur/max
+      else if (p.length >= 5 && nums(p[3]).length === STATS.length && !nums(p[3]).some(isNaN)) { name = p[0]; cls = p[1]; lvl = p[2]; }   // a normal character code: EXP counts as 0
+      else return null;
+      const level = parseInt(String(lvl).replace(/\D/g, ""));
+      if (!level) return null;
+      const parts = cls.split(">").map(cl), last = parts[parts.length - 1];
+      const promoNames = Object.values(classes || {}).flatMap((c) => (c.promotions || []).map((x) => x.name));
+      const promoted = parts.length > 1 || (!!classes && !classes[last] && promoNames.includes(last));
+      return { name, cls, level: Math.min(level, MAX_LEVEL), cur, promoted };
+    }
+    const levelCode = (u) => `${u.name} | ${u.cls} | ${u.level} | ${u.cur}/${u.level >= MAX_LEVEL ? 0 : expNeed(effLevel(u))}`;
+
+    // add EXP: spend it level by level, stopping at the level cap
+    function giveExp(u, amount) {
+      let level = u.level, cur = u.cur + amount, gained = 0;
+      while (level < MAX_LEVEL) {
+        const need = expNeed(effLevel({ level, promoted: u.promoted }));
+        if (cur < need) break;
+        cur -= need; level++; gained++;
+      }
+      const capped = level >= MAX_LEVEL;
+      return { level, cur: capped ? 0 : cur, gained, capped };
+    }
+
+    function showLevelInfo() {
+      const u = readLevel(document.getElementById("lvcode").value), el = document.getElementById("lvinfo");
+      if (!u) { el.textContent = document.getElementById("lvcode").value.trim() ? "Couldn't read that code." : ""; return; }
+      const max = u.level >= MAX_LEVEL ? 0 : expNeed(effLevel(u));
+      el.innerHTML = `<b>${esc(u.name)}</b> &middot; ${esc(u.cls)} &middot; Lv ${u.level}${u.promoted ? ` <small>(counts as ${effLevel(u)})</small>` : ""} &middot; EXP ${u.cur}/${max || "--"}` +
+        (max ? ` <span class="ebar" style="display:inline-block;vertical-align:middle"><i style="width:${Math.min(100, (u.cur / max) * 100)}%"></i></span>` : " (max level)");
+    }
+
+    function popup(u, r, amount) {
+      const el = document.getElementById("lvpop");
+      el.className = ""; el.innerHTML = "";
+      if (!r.gained) return;
+      void el.offsetWidth; el.className = "on";
+      el.innerHTML = `<div class="big">LEVEL UP!</div>
+        <div class="lv">Lv ${u.level} &rarr; Lv ${r.level}${r.gained > 1 ? ` (+${r.gained} levels)` : ""}</div>
+        <div>${esc(u.name)} now has ${r.capped ? "no more EXP to gain (max level)" : `${r.cur}/${expNeed(effLevel({ level: r.level, promoted: u.promoted }))} EXP`}</div>
+        <div style="opacity:.8;font-size:.9rem;margin-top:.3rem">Tick Multi-Level Up below and roll ${r.gained} ${r.gained === 1 ? "level" : "levels"} for this unit.</div>`;
+      for (let i = 0; i < 16; i++) {
+        const sp = document.createElement("span"), a = (i / 16) * Math.PI * 2, d = 120 + Math.random() * 80;
+        sp.className = "lvspark"; sp.style.setProperty("--dx", Math.cos(a) * d + "px"); sp.style.setProperty("--dy", Math.sin(a) * d + "px");
+        el.appendChild(sp); setTimeout(() => sp.remove(), 900);
+      }
+    }
+
+    document.getElementById("expAdd").onclick = () => {
+      const u = readLevel(document.getElementById("lvcode").value), amount = Math.floor(Number(document.getElementById("expAmt").value));
+      const info = document.getElementById("lvinfo");
+      if (!u) { info.textContent = "Paste a level code or a character code first."; return; }
+      if (!(amount > 0)) { info.textContent = "Enter an amount of EXP above 0."; return; }
+      if (u.level >= MAX_LEVEL) { info.textContent = `${u.name} is already at the max level.`; return; }
+      const r = giveExp(u, amount);
+      popup(u, r, amount);
+      document.getElementById("lvcode").value = levelCode({ ...u, level: r.level, cur: r.cur });      // the new level code, ready to use next time
+      showLevelInfo();
+      if (!r.gained) info.innerHTML += ` <small>(+${amount} EXP, not enough to level up yet)</small>`;
+    };
+    document.getElementById("lvcode").addEventListener("input", showLevelInfo);
+    document.getElementById("lvcopy").onclick = async () => {
+      const b = document.getElementById("lvcopy");
+      try { await navigator.clipboard.writeText(document.getElementById("lvcode").value); b.textContent = "Copied!"; } catch (e) { document.getElementById("lvcode").select(); b.textContent = "Press Ctrl+C"; }
+      setTimeout(() => (b.textContent = "Copy code"), 1500);
+    };
+    function fillPick() {
+      const sel = document.getElementById("lvpick");
+      sel.innerHTML = `<option value="">Load a unit from the list...</option>` + units.map((u, i) => `<option value="${i}">${esc(u.name)} (Lv ${u.level})</option>`).join("");
+    }
+    document.getElementById("lvpick").addEventListener("focus", fillPick);
+    document.getElementById("lvpick").addEventListener("mousedown", fillPick);
+    document.getElementById("lvpick").addEventListener("change", () => {
+      const u = units[Number(document.getElementById("lvpick").value)];
+      if (!u) return;
+      const x = { name: u.name, cls: u.class, level: u.level, cur: 0, promoted: u.class.includes(">") };
+      document.getElementById("lvcode").value = levelCode(x); showLevelInfo();           // no level code yet, so EXP starts at 0
+    });
 
     document.getElementById("multi").onchange = () => { document.getElementById("multiBox").hidden = !document.getElementById("multi").checked; render(); };
     document.getElementById("multiN").oninput = render;
