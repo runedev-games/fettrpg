@@ -126,7 +126,8 @@
          <div>${esc(f.flat)} + Mag ${u.mag} + dice [${rolls.join(", ")}] = ${heal}</div>
          <div>Range: ${range}${f.all ? " (heals all allies within range)" : ""}</div>
          <div><b>${esc(u.name)}</b> earns <b>${exp} EXP</b>${u.promoted ? ` <small>(${s.useExp} reduced 25% for a promoted class)</small>` : ""}</div>
-         <div>Staff rank EXP <b>+${s.exp}</b></div>`;
+         <div>Staff rank EXP <b>+${s.exp}</b></div>
+         <div>Support <b>+2</b></div>`;
       busy = false; showWho();
     }
 
