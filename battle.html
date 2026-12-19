@@ -37,7 +37,7 @@
     }
     .shake { animation: shake .4s; }
     @keyframes shake { 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
-    #strip { min-height: 17rem; margin: .8rem auto; max-width: 800px; padding: .6rem; border-radius: 12px; background: #1b1f3a; color: #fff; text-align: center; }
+    #strip { position: relative; min-height: 17rem; margin: .8rem auto; max-width: 800px; padding: .6rem; border-radius: 12px; background: #1b1f3a; color: #fff; text-align: center; }
     .hdr { opacity: .8; font-size: .9rem; margin-bottom: .3rem; }
     .crow { display: flex; gap: .4rem; justify-content: center; align-items: center; flex-wrap: wrap; margin: .3rem 0; min-height: 2.6rem; }
     .chip { display: inline-flex; gap: .35rem; align-items: baseline; padding: .25rem .6rem; border-radius: 8px; font-weight: 800; font-size: 1.1rem; animation: chip .35s cubic-bezier(.2, 1.6, .4, 1) both; }
@@ -46,6 +46,7 @@
     .chip.tot { font-size: 1.5rem; box-shadow: 0 0 14px #ffffff88; }
     .chip.drain { background: #2fbf71; color: #052; } .chip.poison { background: #8e44ad; }
     .chip.res { font-size: 1.7rem; background: #d62f2f; box-shadow: 0 0 16px #ff6b6b; }
+    .round { position: absolute; top: .5rem; right: .8rem; font-weight: 800; font-size: .95rem; padding: .1rem .7rem; border-radius: 10px; background: #ffffff22; }
     #result { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; max-width: 800px; margin: .6rem auto; }
     #result[hidden] { display: none; }
     #result .side { border: 1px solid var(--line); border-radius: 10px; padding: .6rem .9rem; }
@@ -74,6 +75,7 @@
     <button id="who">Initiating: Player</button>
     <button id="terrBtn">Show terrain</button>
     <button id="fight">Fight!</button>
+    <label><input type="checkbox" id="untilDefeat"> Continue until defeat</label>
     <span id="msg"></span>
   </div>
 
@@ -122,7 +124,7 @@
     const sg = (n) => (n >= 0 ? "+" : "") + n;
 
     let classes = null, ALL = {};          // from data.html: classes, and weapons + items by name
-    let init = "p", busy = false;
+    let init = "p", busy = false, roundNo = 0;
     const mk = () => ({ name: "", base: "", promoted: false, level: 1, stats: null, hp: 0, max: 0, inv: [], eq: -1 });
     const U = { p: mk(), e: mk() };
 
@@ -248,6 +250,7 @@
       return { wa, mag, ig, eff, mt, sA, tA, spA, rA, mA, atk, atkRaw, sD, spD, tD, mD, def, defRaw, dmg: Math.max(1, atk - def) };
     }
 
+    const roundBadge = () => (roundNo ? `<div class="round">Round ${roundNo}</div>` : "");     // only in Continue until defeat
     const fmt = (x) => Math.round(x * 10) / 10;
     const clamp = (x) => Math.max(0, Math.min(100, x));
     // hit and crit chances in percent. Only shown after the attack popups, never before the fight.
@@ -278,7 +281,7 @@
       const a = U[as], d = U[ds], w = eqW(a);
       const m = (w.effect || "").match(/(\d+)\s*\+\s*magic\s*\/\s*(\d+)/i), flat = m ? +m[1] : 0, half = Math.floor(a.stats.mag / (m ? +m[2] : 2));
       const atk = flat + half, res = d.stats.res, dmg = Math.max(1, atk - res);
-      $("strip").innerHTML = `<div class="hdr">${esc(a.name)} uses ${esc(w.name)} on ${esc(d.name)} (strike ${k} of ${n})</div>
+      $("strip").innerHTML = `${roundBadge()}<div class="hdr">${esc(a.name)} uses ${esc(w.name)} on ${esc(d.name)} (strike ${k} of ${n})</div>
         <div class="crow" id="r1"></div><div class="crow" id="rh"></div><div class="crow" id="r2"></div>
         <div class="crow" id="r3"></div><div class="crow" id="rc"></div><div class="crow" id="r4"></div>`;
       const add = async (row, label, val, cls) => {
@@ -310,7 +313,7 @@
       const a = U[as], d = U[ds];
       if (eqW(a).type === "Card") return cardStrike(as, ds, k, n);
       const r = calc(as, ds), ch = chances(as, ds);
-      $("strip").innerHTML = `<div class="hdr">${esc(a.name)} attacks ${esc(d.name)} with ${esc(r.wa.name)} (strike ${k} of ${n})</div>
+      $("strip").innerHTML = `${roundBadge()}<div class="hdr">${esc(a.name)} attacks ${esc(d.name)} with ${esc(r.wa.name)} (strike ${k} of ${n})</div>
         <div class="crow" id="r1"></div><div class="crow" id="rh"></div><div class="crow" id="r2"></div>
         <div class="crow" id="r3"></div><div class="crow" id="rc"></div><div class="crow" id="r4"></div>`;
       const add = async (row, label, val, cls) => {
@@ -395,13 +398,13 @@
       $("result").hidden = false;
     }
 
-    async function fight() {
-      if (busy) return;
-      const as = init, ds = as === "p" ? "e" : "p", A = U[as], D = U[ds];
-      if (!A.stats || !D.stats) return say("Load both units' stats codes first.");
-      const wa = eqW(A), wd = eqW(D);
-      if (!wa) return say(`${A.name} has no usable weapon equipped. Press its Equip button.`);
-      if (A.hp <= 0 || D.hp <= 0) return say("Both units need HP above 0.");
+    const MAX_ROUNDS = 50;
+    const limit = (x) => ($(`${x}-one`).checked ? 1 : Infinity);            // "1 durability": the weapon breaks after a single use
+
+    // one round: the initiator strikes, the other counters, then any doubling. Returns how many strikes were played.
+    async function playRound(as, st) {
+      const ds = as === "p" ? "e" : "p", A = U[as], D = U[ds], wa = eqW(A), wd = eqW(D);
+      if (!wa) return 0;                                                  // nothing usable to attack with this round
       const dbl = (x, wx, y, wy) => spd(x, wx) > spd(y, wy) + 4;         // Atk Spd more than 4 above the enemy's
       const isCard = (w) => w && w.type === "Card";
       const seq = [[as, ds]];
@@ -412,19 +415,40 @@
       }
       const brave = (x) => /brave/i.test((eqW(U[x]) || {}).effect || "");
       const plan = seq.flatMap(([x, y]) => (brave(x) ? [[x, y], [x, y]] : [[x, y]]));   // a Brave weapon hits twice in a row, same timing as normal
-      busy = true; $("fight").disabled = true; say(""); $("result").hidden = true;
-      const tries = { p: 0, e: 0 }, hits = { p: 0, e: 0 }, used = { p: 0, e: 0 };
-      const limit = (x) => ($(`${x}-one`).checked ? 1 : Infinity);         // "1 durability": the weapon breaks after a single use
-      let down = null, k = 0;
+      let k = 0;
       for (const [x, y] of plan) {
-        if (used[x] >= limit(x)) continue;                                  // that weapon already broke, so the strike is cancelled
+        if (st.used[x] >= limit(x)) continue;                             // that weapon already broke, so the strike is cancelled
         const res = await strike(x, y, ++k, plan.length);
-        tries[x]++; if (res.hit) hits[x]++;
-        used[x] += MAGIC.includes(eqW(U[x]).type) ? 1 : res.hit ? 1 : 0;    // weapons lose 1 per hit, tomes lose 1 per use
-        if (res.dead) { down = y; break; }
+        st.tries[x]++; if (res.hit) st.hits[x]++;
+        st.used[x] += MAGIC.includes(eqW(U[x]).type) ? 1 : res.hit ? 1 : 0;   // weapons lose 1 per hit, tomes lose 1 per use
+        if (res.dead) { st.down = y; break; }
       }
-      const broke = { p: limit("p") !== Infinity && used.p >= 1, e: limit("e") !== Infinity && used.e >= 1 };
-      showResult({ ds, tries, hits, used, broke, down });
+      return k;
+    }
+
+    async function fight() {
+      if (busy) return;
+      const first = init, other = first === "p" ? "e" : "p", A = U[first], D = U[other], repeat = $("untilDefeat").checked;
+      if (!A.stats || !D.stats) return say("Load both units' stats codes first.");
+      if (!eqW(A)) return say(`${A.name} has no usable weapon equipped. Press its Equip button.`);
+      if (A.hp <= 0 || D.hp <= 0) return say("Both units need HP above 0.");
+      busy = true; $("fight").disabled = true; say(""); $("result").hidden = true;
+      const st = { tries: { p: 0, e: 0 }, hits: { p: 0, e: 0 }, used: { p: 0, e: 0 }, down: null };
+      let round = 0, idle = 0;
+      do {
+        round++; roundNo = repeat ? round : 0;
+        init = repeat && round % 2 === 0 ? other : first; paintInit();    // Continue until defeat: the initiator alternates every round
+        idle = (await playRound(init, st)) ? 0 : idle + 1;               // two rounds in a row with no strikes means nobody can attack
+      } while (repeat && !st.down && idle < 2 && round < MAX_ROUNDS);
+      init = first; paintInit();
+      if (repeat) {                                                       // no EXP, weapon EXP, support or other results for this kind of fight
+        const win = st.down ? U[st.down === "p" ? "e" : "p"].name : "";
+        say(st.down ? `${win} wins after ${round} round${round === 1 ? "" : "s"}.`
+          : idle >= 2 ? `Nobody can attack any more after ${round} rounds.` : `Stopped after ${MAX_ROUNDS} rounds with nobody defeated.`);
+      } else {
+        const broke = { p: limit("p") !== Infinity && st.used.p >= 1, e: limit("e") !== Infinity && st.used.e >= 1 };
+        showResult({ ds: other, tries: st.tries, hits: st.hits, used: st.used, broke, down: st.down });
+      }
       busy = false; $("fight").disabled = false;
     }
 
