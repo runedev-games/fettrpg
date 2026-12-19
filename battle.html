@@ -389,7 +389,7 @@
       const mnote = scaled && m !== 1 ? `<small>Level adjustment x${m} (Lv ${lvl(U.p)} vs Lv ${lvl(U.e)})</small>` : "";
       $("result").innerHTML =
         `<div class="side"><h3>Player: ${esc(U.p.name)} ${r.down === "p" ? '<span class="tag">defeated</span>' : ""}</h3><div>${dur("p")}</div>
-          <div class="exp">EXP ${exp}</div><div><small>${why}</small></div>${mnote ? `<div>${mnote}</div>` : ""}${wexp}</div>
+          <div class="exp">EXP ${exp}</div><div><small>${why}</small></div>${mnote ? `<div>${mnote}</div>` : ""}${wexp}<div>Support <b>+1</b></div></div>
          <div class="side"><h3>Enemy: ${esc(U.e.name)} ${r.down === "e" ? '<span class="tag">defeated</span>' : ""}</h3><div>${dur("e")}</div>
           <div><small>Enemies don't earn EXP</small></div></div>`;
       $("result").hidden = false;
