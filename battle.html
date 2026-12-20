@@ -154,13 +154,13 @@
     const spd = (u, w) => Math.max(0, u.stats.spd - Math.max(0, (w ? w.weight : 0) - u.stats.con));   // Con reduces weapon weight
     const kind = (w) => w.type;
     const isReaver = (w) => /reverses triangle/i.test(w.effect || "");
-    // damage effect of the weapon triangle for w's strike: +-2, or +-4 when a Reaver is in the fight (which also flips who has the advantage)
+    // damage effect of the weapon triangle for w's strike: +-1, or +-2 when a Reaver is in the fight (which also flips who has the advantage)
     function tri(w, o) {
       if (!w || !o) return 0;
       const a = kind(w), b = kind(o);
       const t = BEATS[a] === b ? 1 : BEATS[b] === a ? -1 : 0;
       const flip = isReaver(w) !== isReaver(o), dbl = isReaver(w) || isReaver(o);
-      return t * (flip ? -1 : 1) * (dbl ? 4 : 2);
+      return t * (flip ? -1 : 1) * (dbl ? 2 : 1);
     }
 
     // ---- panels ----
@@ -256,7 +256,7 @@
     // hit and crit chances in percent. Only shown after the attack popups, never before the fight.
     function chances(as, ds) {
       const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = MAGIC.includes(wa.type), t = tri(wa, wd);
-      const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + t * 7.5 + supportBonus(as, "hit") + (mapOn(as) ? 5 : 0) + a.stats.lck / 2;
+      const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + t * 15 + supportBonus(as, "hit") + (mapOn(as) ? 5 : 0) + a.stats.lck / 2;
       const eva = spd(d, wd) * 2 + d.stats.lck + (mag || typesOf(d).includes("Flier") ? 0 : terrainOf(ds).avoid) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "meva" : "eva") + (mapOn(ds) ? 5 : 0);
       const crit = Math.floor(wa.crit + a.stats.skl / 2 + rankOf(as, wa).crit + (mapOn(as) ? 5 : 0));     // crit chance is always a whole number, rounded down
       return { hit: clamp(hit - eva), crit: clamp(crit) };
