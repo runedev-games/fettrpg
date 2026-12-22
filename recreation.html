@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FE TTRPG Recreation</title>
+  <style>
+    :root { color-scheme: light dark; --line: #8886; }
+    body { font-family: system-ui, sans-serif; margin: 1.2rem auto; max-width: 760px; padding: 0 1rem; }
+    .names { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end; margin: .6rem 0; }
+    .names label { display: flex; flex-direction: column; font-weight: 600; gap: .25rem; flex: 1; min-width: 12rem; }
+    input { font: inherit; padding: .45rem .6rem; }
+    button { font: inherit; font-weight: 800; padding: .5rem 1.4rem; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    #stage { position: relative; overflow: hidden; text-align: center; margin-top: .8rem; padding: 1rem; border-radius: 16px; background: radial-gradient(circle at 50% 0%, #2d3480, #151834); color: #fff; min-height: 16rem; }
+    #stage.flash { animation: flash .6s ease-out; }
+    @keyframes flash { 0% { box-shadow: 0 0 0 0 #ffd24aaa; } 40% { box-shadow: 0 0 60px 14px #ffd24acc; } 100% { box-shadow: 0 0 0 0 #ffd24a00; } }
+    #head { opacity: .9; min-height: 1.4rem; font-size: 1.05rem; }
+    .hexdie { width: 100px; height: 100px; margin: .8rem auto; display: flex; align-items: center; justify-content: center; font-size: 2.2rem; font-weight: 900; color: #222; background: #fff;
+      clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%); transition: background .3s, color .3s; }
+    .hexdie.rolling { animation: spin .5s linear infinite; }
+    .hexdie.base { background: #8fd3ff; animation: land .5s cubic-bezier(.2, 1.6, .4, 1); }
+    .hexdie.great { background: #ffd24a; animation: land .5s cubic-bezier(.2, 1.6, .4, 1); }
+    .hexdie.perfect { background: #ff7ad9; animation: land .5s cubic-bezier(.2, 1.6, .4, 1); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes land { 0% { transform: scale(.3) rotate(-90deg); } 100% { transform: scale(1) rotate(0); } }
+    #tag { font-size: 1.8rem; font-weight: 900; min-height: 2.4rem; }
+    #tag.great { color: #ffd24a; text-shadow: 0 0 16px #ffb300; animation: pop .55s cubic-bezier(.2, 1.7, .4, 1); }
+    #tag.perfect { color: #ff7ad9; text-shadow: 0 0 20px #ff2bc2; animation: pop .55s cubic-bezier(.2, 1.7, .4, 1); }
+    #big { font-size: 2.8rem; font-weight: 900; min-height: 3.4rem; }
+    #big.pop { animation: pop .5s cubic-bezier(.2, 1.7, .4, 1); }
+    @keyframes pop { 0% { transform: scale(.2) rotate(-8deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+    .spark { position: absolute; left: 50%; top: 8rem; width: 14px; height: 14px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); animation: spark .8s ease-out forwards; }
+    @keyframes spark { to { transform: translate(var(--dx), var(--dy)) rotate(180deg) scale(.2); opacity: 0; } }
+  </style>
+</head>
+<body>
+  <h1>Recreation</h1>
+
+  <div class="names">
+    <label>Unit 1 <input id="a" placeholder="Alder"></label>
+    <label>Unit 2 <input id="b" placeholder="Mira"></label>
+    <button id="go" disabled>Roll</button>
+  </div>
+
+  <div id="stage">
+    <div id="head">Enter two names, then roll.</div>
+    <div id="die" class="hexdie">?</div>
+    <div id="tag">&nbsp;</div>
+    <div id="big">&nbsp;</div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const clean = (s) => s.replace(/\s+/g, " ").trim();
+    let busy = false;
+
+    // one d100: 1-60 is Support +3, 61-90 is +4 (Great!), 91-100 is +5 (Perfect!)
+    const outcome = (n) => (n <= 60 ? { plus: 3, word: "", cls: "base" } : n <= 90 ? { plus: 4, word: "Great!", cls: "great" } : { plus: 5, word: "Perfect!", cls: "perfect" });
+
+    function refresh() { $("go").disabled = busy || !clean($("a").value) || !clean($("b").value); }
+
+    async function roll() {
+      if (busy) return;
+      const a = clean($("a").value), b = clean($("b").value);
+      if (!a || !b) return;
+      busy = true; refresh();
+      const n = 1 + Math.floor(Math.random() * 100), o = outcome(n), die = $("die");
+      $("head").textContent = `${a} and ${b}`;
+      $("tag").className = ""; $("tag").innerHTML = "&nbsp;"; $("big").className = ""; $("big").innerHTML = "&nbsp;"; $("stage").classList.remove("flash");
+      die.className = "hexdie rolling";
+      for (let i = 0; i < 16; i++) { die.textContent = 1 + Math.floor(Math.random() * 100); await sleep(35 + i * i * 1.4); }
+      die.textContent = n; die.className = "hexdie " + o.cls;
+      $("tag").className = o.word ? o.cls : ""; $("tag").textContent = o.word || "\u00a0";
+      $("big").textContent = `Support +${o.plus}`; $("big").className = "pop";
+      if (o.word) {
+        void $("stage").offsetWidth; $("stage").classList.add("flash");
+        for (let i = 0; i < 14; i++) {
+          const sp = document.createElement("span"), ang = (i / 14) * Math.PI * 2, r = 110 + Math.random() * 70;
+          sp.className = "spark"; sp.style.background = o.cls === "perfect" ? "#ff7ad9" : "#ffd24a";
+          sp.style.setProperty("--dx", Math.cos(ang) * r + "px"); sp.style.setProperty("--dy", Math.sin(ang) * r + "px");
+          $("stage").appendChild(sp); setTimeout(() => sp.remove(), 900);
+        }
+      }
+      busy = false; refresh();
+    }
+
+    $("a").addEventListener("input", refresh); $("b").addEventListener("input", refresh);
+    $("go").onclick = roll;
+  </script>
+</body>
+</html>
