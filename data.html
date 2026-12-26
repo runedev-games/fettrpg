@@ -6,7 +6,7 @@
 </head>
 <body>
 <p>Data file. Other pages read the JSON blocks below.</p>
-<p>Prices: weapons have a <code>price</code> in gold when one has been set. Items, staves and other non-weapons are unpriced for now. Selling gives durability % x (price / 2).</p>
+<p>Prices: weapons, staves, consumables, stat boosters and Cards have a <code>price</code> in gold. The Master Seal has none and is marked <code>sellable: false</code>, so it can't be sold. Selling gives durability % x (price / 2).</p>
 <p>Cards: usable by every class except the Mage, Shaman, Monk and Priest classlines. In battle they hit once at 100% accuracy, never crit, can't double and aren't counterattacked. Damage is the flat amount + Mag / 2 as magic damage, minus the target's Res. They aren't in the random pools.</p>
 <p>Staves: <code>exp</code> is the staff rank exp per use (Heal and Mend 1, Physic and Recover 2, Fortify 4) and <code>useExp</code> is the exp the wielder earns per use (reduced 25% if promoted).</p>
 <p>Weapon exp: each weapon has an <code>exp</code> value, earned per attempt whether it hits or misses. E and D rank weapons give 1, C and B give 2, A gives 3. Brave weapons give 1 per attempt and strike twice per attack.</p>
@@ -119,33 +119,33 @@
 
 <script type="application/json" id="items">
 {
-  "Heal": {"type": "Staff", "rank": "E", "durability": 20, "effect": "1 RNG, 5 + Magic + d5", "exp": 1, "useExp": 3},
-  "Mend": {"type": "Staff", "rank": "D", "durability": 16, "effect": "1 RNG, 10 + Magic + 2d5", "exp": 1, "useExp": 4},
-  "Physic": {"type": "Staff", "rank": "C", "durability": 12, "effect": "RNG = Magic / 2, 5 + Magic + d5", "exp": 2, "useExp": 5},
-  "Recover": {"type": "Staff", "rank": "B", "durability": 8, "effect": "1 RNG, 20 + Magic + 4d5", "exp": 2, "useExp": 6},
-  "Fortify": {"type": "Staff", "rank": "A", "durability": 3, "effect": "RNG = All allies within Magic / 3, 5 + Magic + 2d5", "exp": 4, "useExp": 8},
+  "Heal": {"type": "Staff", "rank": "E", "durability": 30, "effect": "1 RNG, 5 + Magic + d5", "exp": 1, "useExp": 3, "price": 600},
+  "Mend": {"type": "Staff", "rank": "D", "durability": 20, "effect": "1 RNG, 10 + Magic + 2d5", "exp": 1, "useExp": 4, "price": 1000},
+  "Physic": {"type": "Staff", "rank": "C", "durability": 15, "effect": "RNG = Magic / 2, 5 + Magic + d5", "exp": 2, "useExp": 5, "price": 3500},
+  "Recover": {"type": "Staff", "rank": "B", "durability": 10, "effect": "1 RNG, 20 + Magic + 4d5", "exp": 2, "useExp": 6, "price": 2250},
+  "Fortify": {"type": "Staff", "rank": "A", "durability": 5, "effect": "RNG = All allies within Magic / 3, 5 + Magic + 2d5", "exp": 4, "useExp": 8, "price": 4000},
 
-  "Vulnerary": {"type": "Consumable", "durability": 5, "effect": "Restores 15 HP."},
-  "Concoction": {"type": "Consumable", "durability": 3, "effect": "Restores 30 HP."},
-  "Elixir": {"type": "Consumable", "durability": 3, "effect": "Restores all HP."},
-  "Antidote": {"type": "Consumable", "durability": 3, "effect": "Restores 15 HP + Cures poison."},
+  "Vulnerary": {"type": "Consumable", "durability": 5, "effect": "Restores 15 HP.", "price": 400},
+  "Concoction": {"type": "Consumable", "durability": 3, "effect": "Restores 30 HP.", "price": 1000},
+  "Elixir": {"type": "Consumable", "durability": 3, "effect": "Restores all HP.", "price": 3000},
+  "Antidote": {"type": "Consumable", "durability": 3, "effect": "Restores 15 HP + Cures poison.", "price": 800},
 
-  "Master Seal": {"type": "Seal", "durability": 1, "effect": "Promotes a unit Lv10+."},
+  "Master Seal": {"type": "Seal", "durability": 1, "effect": "Promotes a unit Lv10+.", "sellable": false},
 
-  "Seraph Robe": {"type": "Booster", "durability": 1, "effect": "HP + 5"},
-  "Energy Drop": {"type": "Booster", "durability": 1, "effect": "STR + 2"},
-  "Spirit Dust": {"type": "Booster", "durability": 1, "effect": "MAG + 2"},
-  "Secret book": {"type": "Booster", "durability": 1, "effect": "SKL + 2"},
-  "Speedwing": {"type": "Booster", "durability": 1, "effect": "SPD + 2"},
-  "Dracoshield": {"type": "Booster", "durability": 1, "effect": "DEF + 2"},
-  "Talisman": {"type": "Booster", "durability": 1, "effect": "RES + 2"},
-  "Goddess Icon": {"type": "Booster", "durability": 1, "effect": "LUK + 4"},
-  "Body Ring": {"type": "Booster", "durability": 1, "effect": "CON + 2"},
-  "Boots": {"type": "Booster", "durability": 1, "effect": "MOV + 1"},
+  "Seraph Robe": {"type": "Booster", "durability": 1, "effect": "HP + 5", "price": 6000},
+  "Energy Drop": {"type": "Booster", "durability": 1, "effect": "STR + 2", "price": 6000},
+  "Spirit Dust": {"type": "Booster", "durability": 1, "effect": "MAG + 2", "price": 6000},
+  "Secret book": {"type": "Booster", "durability": 1, "effect": "SKL + 2", "price": 6000},
+  "Speedwing": {"type": "Booster", "durability": 1, "effect": "SPD + 2", "price": 6000},
+  "Dracoshield": {"type": "Booster", "durability": 1, "effect": "DEF + 2", "price": 6000},
+  "Talisman": {"type": "Booster", "durability": 1, "effect": "RES + 2", "price": 6000},
+  "Goddess Icon": {"type": "Booster", "durability": 1, "effect": "LUK + 4", "price": 6000},
+  "Body Ring": {"type": "Booster", "durability": 1, "effect": "CON + 2", "price": 6000},
+  "Boots": {"type": "Booster", "durability": 1, "effect": "MOV + 1", "price": 6000},
 
-  "Spectre Card": {"type": "Card", "durability": 15, "weight": 0, "effect": "1-2 rng, deals 5 + magic / 2 as magic dmg, uncounterable, only for non-magic users. 1 hit only."},
-  "Reaper Card": {"type": "Card", "durability": 10, "weight": 0, "effect": "1-2 rng, deals 8 + magic / 2 as magic dmg, uncounterable, only for non-magic users. 1 hit only."},
-  "Daemon Card": {"type": "Card", "durability": 5, "weight": 0, "effect": "1-2 rng, deals 12 + magic / 2 as magic dmg, uncounterable, only for non-magic users. 1 hit only."}
+  "Spectre Card": {"type": "Card", "durability": 15, "weight": 0, "effect": "1-2 rng, deals 5 + magic / 2 as magic dmg, uncounterable, only for non-magic users. 1 hit only.", "price": 2000},
+  "Reaper Card": {"type": "Card", "durability": 10, "weight": 0, "effect": "1-2 rng, deals 8 + magic / 2 as magic dmg, uncounterable, only for non-magic users. 1 hit only.", "price": 3500},
+  "Daemon Card": {"type": "Card", "durability": 5, "weight": 0, "effect": "1-2 rng, deals 12 + magic / 2 as magic dmg, uncounterable, only for non-magic users. 1 hit only.", "price": 5000}
 }
 </script>
 
