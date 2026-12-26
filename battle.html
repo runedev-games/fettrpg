@@ -52,6 +52,7 @@
     #result .side { border: 1px solid var(--line); border-radius: 10px; padding: .6rem .9rem; }
     #result h3 { margin: 0 0 .3rem; font-size: 1rem; }
     #result .exp { font-size: 1.5rem; font-weight: 800; color: #2fbf71; }
+    #result .gold { font-size: 1.5rem; font-weight: 800; color: #c98a00; }
     #result .tag { color: #d62f2f; font-weight: 800; }
     .units { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     @media (max-width: 760px) { .units { grid-template-columns: 1fr; } }
@@ -179,7 +180,7 @@
         </div>
         <div class="sup" id="${s}-sup" hidden>
           ${[0, 1, 2].map(() => `<div><select>${opts(EL)}</select> <select>${opts(RK)}</select></div>`).join("")}
-          <small>For now only atk (striking) and def (defending) are applied</small>
+          <small>Striking: Dmg and Hit. Defending: Prt, plus Phys Eva against physical attacks or Mag Eva against magic.</small>
         </div>
         <div class="terr" id="${s}-terr" hidden>Terrain <select id="${s}-terrsel"><option>None</option></select></div>
         <div class="zone l" id="${s}-zl"></div><div class="zone r" id="${s}-zr"></div>`;
@@ -242,9 +243,9 @@
       const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = MAGIC.includes(wa.type);
       const eff = isEffective(wa, d);
       const mt = eff ? wa.might * 3 : wa.might;
-      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "atk"), rA = rankOf(as, wa).atk, mA = mapOn(as) ? 1 : 0;   // triangle only counts for the striker
+      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "dmg"), rA = rankOf(as, wa).atk, mA = mapOn(as) ? 1 : 0;   // triangle only counts for the striker
       const ig = mag && /ignores res/i.test(wa.effect || ""), flier = typesOf(d).includes("Flier");
-      const sD = mag ? (ig ? 0 : d.stats.res) : d.stats.def, spD = ds === "p" ? supportBonus(ds, "def") : 0, tD = mag || flier ? 0 : terrainOf(ds).def, mD = mapOn(ds) ? 1 : 0;    // supports only count for the player when defending; terrain def only helps against physical attacks
+      const sD = mag ? (ig ? 0 : d.stats.res) : d.stats.def, spD = ds === "p" ? supportBonus(ds, "prt") : 0, tD = mag || flier ? 0 : terrainOf(ds).def, mD = mapOn(ds) ? 1 : 0;    // supports only count for the player when defending; terrain def only helps against physical attacks
       const atkRaw = sA + mt + tA + spA + rA + mA, defRaw = sD + spD + tD + mD;
       const atk = Math.floor(atkRaw), def = Math.floor(defRaw);                                                          // fractions from supports are rounded down
       return { wa, mag, ig, eff, mt, sA, tA, spA, rA, mA, atk, atkRaw, sD, spD, tD, mD, def, defRaw, dmg: Math.max(1, atk - def) };
@@ -257,7 +258,7 @@
     function chances(as, ds) {
       const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = MAGIC.includes(wa.type), t = tri(wa, wd);
       const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + t * 15 + supportBonus(as, "hit") + (mapOn(as) ? 5 : 0) + a.stats.lck / 2;
-      const eva = spd(d, wd) * 2 + d.stats.lck + (mag || typesOf(d).includes("Flier") ? 0 : terrainOf(ds).avoid) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "meva" : "eva") + (mapOn(ds) ? 5 : 0);
+      const eva = spd(d, wd) * 2 + d.stats.lck + (mag || typesOf(d).includes("Flier") ? 0 : terrainOf(ds).avoid) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "magEva" : "physEva") + (mapOn(ds) ? 5 : 0);
       const crit = Math.floor(wa.crit + a.stats.skl / 2 + rankOf(as, wa).crit + (mapOn(as) ? 5 : 0));     // crit chance is always a whole number, rounded down
       return { hit: clamp(hit - eva), crit: clamp(crit) };
     }
@@ -324,7 +325,7 @@
       await add("r1", r.mag ? "MAG" : "STR", r.sA, "a");
       await add("r1", r.eff ? "MIGHT x3!" : "MIGHT", r.mt, r.eff ? "gold" : "a");
       await add("r1", "TRI", sg(r.tA), "t");
-      await add("r1", "SUPPORT", sg(r.spA), "a");
+      await add("r1", "SUPPORT DMG", sg(r.spA), "a");
       await add("r1", "RANK", sg(r.rA), "a");
       await add("r1", "MAP", sg(r.mA), "a");
       await add("r1", r.atkRaw !== r.atk ? "ATTACK (rounded down)" : "ATTACK", r.atk, "a tot");
@@ -332,7 +333,7 @@
       if (!(await roll("rh", "HIT", ch.hit, "hit", "miss", "HIT!", "MISS"))) { await sleep(400); return { hit: false, dead: false }; }   // a miss ends this strike
 
       await add("r2", r.mag ? (r.ig ? "RES (ignored)" : "RES") : "DEF", r.sD, "d");
-      await add("r2", "SUPPORT", sg(r.spD), "d");
+      await add("r2", "SUPPORT PRT", sg(r.spD), "d");
       await add("r2", "TERRAIN", sg(r.tD), "d");
       await add("r2", "MAP", sg(r.mD), "d");
       await add("r2", r.defRaw !== r.def ? "DEFENSE (rounded down)" : "DEFENSE", r.def, "d tot");
@@ -379,6 +380,15 @@
       }
       else if (r.tries.p > 0) { exp = `+${fl(2)}`; why = "Attacked without defeating the enemy"; }                      // the same for 1, 2 or 4 hits
       else { exp = "+0"; why = "Did not take part"; }
+      // gold: only when the player defeats the enemy. (20 + 5 x level) x variance (-10% to +10%, whole percents) x type, rounded to nearest.
+      // An unpromoted Thief pays double, and so does a boss, so the "if boss" number is the double. A promoted enemy counts as 20 + its level.
+      let goldHtml = "";
+      if (r.down === "e") {
+        const E = U.e, base = 20 + 5 * lvl(E), v = 90 + Math.floor(Math.random() * 21);
+        const thief = E.base === "Thief" && !E.promoted;
+        const calc = (mult) => Math.floor((base * v * mult + 50) / 100);
+        goldHtml = `<div class="gold">Gold +${calc(thief ? 2 : 1)}${thief ? "" : ` <small>(+${calc(2)} if boss)</small>`}</div>`;
+      }
       // weapon rank exp: earned for every attempt, hit or miss, and not scaled by level difference
       const pw = eqW(U.p);
       const wexp = pw && pw.exp && r.tries.p > 0
@@ -392,7 +402,7 @@
       const mnote = scaled && m !== 1 ? `<small>Level adjustment x${m} (Lv ${lvl(U.p)} vs Lv ${lvl(U.e)})</small>` : "";
       $("result").innerHTML =
         `<div class="side"><h3>Player: ${esc(U.p.name)} ${r.down === "p" ? '<span class="tag">defeated</span>' : ""}</h3><div>${dur("p")}</div>
-          <div class="exp">EXP ${exp}</div><div><small>${why}</small></div>${mnote ? `<div>${mnote}</div>` : ""}${wexp}<div>Support <b>+1</b></div></div>
+          <div class="exp">EXP ${exp}</div><div><small>${why}</small></div>${mnote ? `<div>${mnote}</div>` : ""}${goldHtml}${wexp}<div>Support <b>+1</b></div></div>
          <div class="side"><h3>Enemy: ${esc(U.e.name)} ${r.down === "e" ? '<span class="tag">defeated</span>' : ""}</h3><div>${dur("e")}</div>
           <div><small>Enemies don't earn EXP</small></div></div>`;
       $("result").hidden = false;
