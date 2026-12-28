@@ -54,6 +54,9 @@
     #result .exp { font-size: 1.5rem; font-weight: 800; color: #2fbf71; }
     #result .gold { font-size: 1.5rem; font-weight: 800; color: #c98a00; }
     #result .tag { color: #d62f2f; font-weight: 800; }
+    .styleopt { padding: .15rem .6rem; border: 2px solid #ff9d4a; border-radius: 8px; background: #ff9d4a22; font-weight: 700; animation: styleglow 1.4s ease-out; }
+    .styleopt[hidden] { display: none; }
+    @keyframes styleglow { 0% { box-shadow: 0 0 0 0 #ff9d4acc; } 100% { box-shadow: 0 0 0 14px #ff9d4a00; } }
     .units { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     @media (max-width: 760px) { .units { grid-template-columns: 1fr; } }
     .roll { display: flex; flex-direction: column; align-items: center; gap: .15rem; }
@@ -154,11 +157,18 @@
     }
     const spd = (u, w) => Math.max(0, u.stats.spd - Math.max(0, (w ? w.weight : 0) - u.stats.con));   // Con reduces weapon weight
     const kind = (w) => w.type;
+    // Sonic Sword, Light Brand, Bolt Axe and Flame Lance (range 1-2) attack either in melee, as a physical attack of their weapon type, or at range, as a
+    // magical attack (Anima, or Light for the Light Brand) that uses Mag and targets Res. Radiant Bow (range 2) is always magical.
+    const magKind = (w) => (w && w.magical) || null;
+    const hasStyle = (w) => !!magKind(w) && /^1/.test(w.range);
+    const styleOf = (s) => ($(`${s}-style`).value === "ranged" ? "ranged" : "melee");
+    const isMagAttack = (s, w) => MAGIC.includes(w.type) || (!!magKind(w) && (!hasStyle(w) || styleOf(s) === "ranged"));
+    const kindOf = (s, w) => (!MAGIC.includes(w.type) && w.type !== "Card" && isMagAttack(s, w) ? magKind(w) : w.type);
     const isReaver = (w) => /reverses triangle/i.test(w.effect || "");
     // damage effect of the weapon triangle for w's strike: +-1, or +-2 when a Reaver is in the fight (which also flips who has the advantage)
-    function tri(w, o) {
+    function tri(w, o, sw, so) {
       if (!w || !o) return 0;
-      const a = kind(w), b = kind(o);
+      const a = sw ? kindOf(sw, w) : kind(w), b = so ? kindOf(so, o) : kind(o);       // sw and so are the sides, so a ranged attack counts as Anima or Light
       const t = BEATS[a] === b ? 1 : BEATS[b] === a ? -1 : 0;
       const flip = isReaver(w) !== isReaver(o), dbl = isReaver(w) || isReaver(o);
       return t * (flip ? -1 : 1) * (dbl ? 2 : 1);
@@ -177,6 +187,7 @@
           <button id="${s}-sb">Supports</button>
           <label><input type="checkbox" id="${s}-map"> Map bonus</label>
           <label><input type="checkbox" id="${s}-one"> 1 durability</label>
+          <label class="styleopt" id="${s}-stylebox" hidden>Attack style <select id="${s}-style"><option value="melee">Melee</option><option value="ranged">Ranged</option></select></label>
         </div>
         <div class="sup" id="${s}-sup" hidden>
           ${[0, 1, 2].map(() => `<div><select>${opts(EL)}</select> <select>${opts(RK)}</select></div>`).join("")}
@@ -200,8 +211,9 @@
         <b>${esc(u.name)}</b> &middot; ${esc(u.base)}${u.promoted ? " (promoted)" : ""} &middot; Lv ${u.level}${c ? " &middot; " + esc(typesOf(u).join(" + ")) : ""}
         <div class="hpbar"><i style="width:${u.max ? Math.min(100, (u.hp / u.max) * 100) : 0}%"></i></div>HP ${u.hp} / ${u.max}
         <div class="st">${STATS.slice(1).map((k) => `<span>${k.toUpperCase()} ${u.stats[k]}</span>`).join("")}</div>
-        <div>Weapon: ${w ? `<b>${esc(w.name)}</b> (${w.type === "Card" ? "Card, 100% hit, no counter" : `${w.type}, Mt ${w.might}, Wt ${w.weight}`})` : usable ? "none equipped" : "no usable weapon in inventory"} &middot; Atk Spd ${spd(u, w)}</div>${$(`${s}-terrsel`).value && $(`${s}-terrsel`).value !== "None" ? `<div>Terrain: ${esc($(`${s}-terrsel`).value)}</div>` : ""}`;
+        <div>Weapon: ${w ? `<b>${esc(w.name)}</b> (${w.type === "Card" ? "Card, 100% hit, no counter" : `${w.type}, Mt ${w.might}, Wt ${w.weight}${magKind(w) ? ", magical " + magKind(w) : ""}`})` : usable ? "none equipped" : "no usable weapon in inventory"} &middot; Atk Spd ${spd(u, w)}</div>${$(`${s}-terrsel`).value && $(`${s}-terrsel`).value !== "None" ? `<div>Terrain: ${esc($(`${s}-terrsel`).value)}</div>` : ""}`;
       $(`${s}-rl`).textContent = w ? w.type : "Weapon";
+      $(`${s}-stylebox`).hidden = !(w && hasStyle(w));                  // the Melee or Ranged choice only appears for these weapons
       $(s).classList.toggle("dead", !!u.stats && u.hp <= 0);
     }
 
@@ -240,10 +252,10 @@
 
     // ---- damage ----
     function calc(as, ds) {
-      const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = MAGIC.includes(wa.type);
+      const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = isMagAttack(as, wa);
       const eff = isEffective(wa, d);
       const mt = eff ? wa.might * 3 : wa.might;
-      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd), spA = supportBonus(as, "dmg"), rA = rankOf(as, wa).atk, mA = mapOn(as) ? 1 : 0;   // triangle only counts for the striker
+      const sA = mag ? a.stats.mag : a.stats.str, tA = tri(wa, wd, as, ds), spA = supportBonus(as, "dmg"), rA = rankOf(as, wa).atk, mA = mapOn(as) ? 1 : 0;   // triangle only counts for the striker
       const ig = mag && /ignores res/i.test(wa.effect || ""), flier = typesOf(d).includes("Flier");
       const sD = mag ? (ig ? 0 : d.stats.res) : d.stats.def, spD = ds === "p" ? supportBonus(ds, "prt") : 0, tD = mag || flier ? 0 : terrainOf(ds).def, mD = mapOn(ds) ? 1 : 0;    // supports only count for the player when defending; terrain def only helps against physical attacks
       const atkRaw = sA + mt + tA + spA + rA + mA, defRaw = sD + spD + tD + mD;
@@ -256,7 +268,7 @@
     const clamp = (x) => Math.max(0, Math.min(100, x));
     // hit and crit chances in percent. Only shown after the attack popups, never before the fight.
     function chances(as, ds) {
-      const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = MAGIC.includes(wa.type), t = tri(wa, wd);
+      const a = U[as], d = U[ds], wa = eqW(a), wd = eqW(d), mag = isMagAttack(as, wa), t = tri(wa, wd, as, ds);
       const hit = wa.acc + a.stats.skl * 2 + rankOf(as, wa).hit + t * 15 + supportBonus(as, "hit") + (mapOn(as) ? 5 : 0) + a.stats.lck / 2;
       const eva = spd(d, wd) * 2 + d.stats.lck + (mag || typesOf(d).includes("Flier") ? 0 : terrainOf(ds).avoid) + rankOf(ds, wd).eva + supportBonus(ds, mag ? "magEva" : "physEva") + (mapOn(ds) ? 5 : 0);
       const crit = Math.floor(wa.crit + a.stats.skl / 2 + rankOf(as, wa).crit + (mapOn(as) ? 5 : 0));     // crit chance is always a whole number, rounded down
