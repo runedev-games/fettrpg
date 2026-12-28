@@ -369,6 +369,13 @@
     const lvl = (u) => (u.promoted ? 20 : 0) + u.level;                    // a promoted unit counts as 20 + its level
     // 0.75 / 0.5 / 0.25 when the player is 3 / 6 / 9 levels above the enemy, 1.75 / 2.5 / 3.25 when the enemy is that many above the player
     const expMult = (pl, el) => { const k = Math.max(-3, Math.min(3, Math.trunc((pl - el) / 3))); return k >= 0 ? 1 - 0.25 * k : 1 + 0.75 * -k; };
+    // gold = (20 + 5 x level) x variance x type, rounded to nearest. An unpromoted Thief pays double, and a boss pays double too.
+    // A promoted enemy counts as 20 + its level, like it does for EXP.
+    function goldFor(E, v) {
+      const base = 20 + 5 * lvl(E), thief = E.base === "Thief" && !E.promoted;
+      const at = (mult) => Math.floor((base * v * mult + 50) / 100);
+      return { normal: at(thief ? 2 : 1), boss: at(2), thief };
+    }
     function showResult(r) {
       const m = expMult(lvl(U.p), lvl(U.e)), fl = (b) => Math.max(1, Math.floor(b * m));     // round down, minimum 1
       let exp, why, scaled = true;
@@ -380,14 +387,11 @@
       }
       else if (r.tries.p > 0) { exp = `+${fl(2)}`; why = "Attacked without defeating the enemy"; }                      // the same for 1, 2 or 4 hits
       else { exp = "+0"; why = "Did not take part"; }
-      // gold: only when the player defeats the enemy. (20 + 5 x level) x variance (-10% to +10%, whole percents) x type, rounded to nearest.
-      // An unpromoted Thief pays double, and so does a boss, so the "if boss" number is the double. A promoted enemy counts as 20 + its level.
+      // gold: only when the player defeats the enemy (see goldFor). The "if boss" number is the doubled one.
       let goldHtml = "";
       if (r.down === "e") {
-        const E = U.e, base = 20 + 5 * lvl(E), v = 90 + Math.floor(Math.random() * 21);
-        const thief = E.base === "Thief" && !E.promoted;
-        const calc = (mult) => Math.floor((base * v * mult + 50) / 100);
-        goldHtml = `<div class="gold">Gold +${calc(thief ? 2 : 1)}${thief ? "" : ` <small>(+${calc(2)} if boss)</small>`}</div>`;
+        const gd = goldFor(U.e, 90 + Math.floor(Math.random() * 21));          // variance: 90% to 110%, in whole percents
+        goldHtml = `<div class="gold">Gold +${gd.normal}${gd.thief ? "" : ` <small>(+${gd.boss} if boss)</small>`}</div>`;
       }
       // weapon rank exp: earned for every attempt, hit or miss, and not scaled by level difference
       const pw = eqW(U.p);
