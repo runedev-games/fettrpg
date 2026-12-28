@@ -7,6 +7,7 @@
 <body>
 <p>Data file. Other pages read the JSON blocks below.</p>
 <p>Prices: weapons, staves, consumables, stat boosters and Cards have a <code>price</code> in gold. The Master Seal has none and is marked <code>sellable: false</code>, so it can't be sold. Selling gives durability % x (price / 2).</p>
+<p>Magical weapons: Sonic Sword, Light Brand, Bolt Axe and Flame Lance (range 1-2) can attack in melee, as a physical attack of their own weapon type, or at range, as a magical attack that uses Mag and targets Res (<code>magical</code> says whether the damage is Anima or Light). Radiant Bow (range 2) is always magical and is not effective against fliers. Morphos weapons (rank PRF) are priceless: they have no price and <code>sellable: false</code>.</p>
 <p>Cards: usable by every class except the Mage, Shaman, Monk and Priest classlines. In battle they hit once at 100% accuracy, never crit, can't double and aren't counterattacked. Damage is the flat amount + Mag / 2 as magic damage, minus the target's Res. They aren't in the random pools.</p>
 <p>Staves: <code>exp</code> is the staff rank exp per use (Heal and Mend 1, Physic and Recover 2, Fortify 4) and <code>useExp</code> is the exp the wielder earns per use (reduced 25% if promoted).</p>
 <p>Weapon exp: each weapon has an <code>exp</code> value, earned per attempt whether it hits or misses. E and D rank weapons give 1, C and B give 2, A gives 3. Brave weapons give 1 per attempt and strike twice per attack.</p>
@@ -48,10 +49,13 @@
   "Armorslayer": {"type": "Sword", "rank": "C", "durability": 15, "might": 9, "acc": 80, "crit": 0, "range": "1", "price": 1000, "weight": 12, "effective": ["Armored"], "exp": 2},
   "Zanbato": {"type": "Sword", "rank": "C", "durability": 15, "might": 7, "acc": 85, "crit": 0, "range": "1", "price": 1000, "weight": 12, "effective": ["Cavalry"], "exp": 2},
   "Killing Edge": {"type": "Sword", "rank": "C", "durability": 20, "might": 8, "acc": 85, "crit": 30, "range": "1", "price": 1680, "weight": 8, "exp": 2},
+  "Sonic Sword": {"type": "Sword", "rank": "C", "durability": 20, "might": 10, "acc": 70, "crit": 0, "range": "1-2", "price": 5750, "weight": 9, "magical": "Anima", "effect": "Magical/Anima", "exp": 2},
+  "Light Brand": {"type": "Sword", "rank": "C", "durability": 20, "might": 9, "acc": 75, "crit": 0, "range": "1-2", "price": 5500, "weight": 9, "magical": "Light", "effect": "Magical/Light", "exp": 2},
   "Lancereaver": {"type": "Sword", "rank": "B", "durability": 15, "might": 10, "acc": 85, "crit": 5, "range": "1", "price": 2100, "weight": 10, "effect": "Reverses Triangle +Doubles Weapon Triangle", "exp": 2},
   "Silver Sword": {"type": "Sword", "rank": "B", "durability": 20, "might": 12, "acc": 80, "crit": 0, "range": "1", "price": 1800, "weight": 10, "exp": 2},
   "Storm Sword": {"type": "Sword", "rank": "B", "durability": 15, "might": 12, "acc": 50, "crit": 0, "range": "1-2", "price": 4000, "weight": 11, "exp": 2},
   "Brave Sword": {"type": "Sword", "rank": "A", "durability": 20, "might": 9, "acc": 90, "crit": 0, "range": "1", "price": 2800, "weight": 9, "effect": "Brave Eff", "exp": 1},
+  "Morphos Blade": {"type": "Sword", "rank": "PRF", "durability": null, "might": 14, "acc": 85, "crit": 10, "range": "1-2", "sellable": false, "weight": 8, "exp": 0},
 
   "Axe": {"type": "Axe", "rank": "E", "durability": null, "might": 3, "acc": 90, "crit": 0, "range": "1", "price": 10, "weight": 4, "exp": 1},
   "Bronze Axe": {"type": "Axe", "rank": "E", "durability": 40, "might": 5, "acc": 85, "crit": 0, "range": "1", "price": 250, "weight": 7, "exp": 1},
@@ -62,10 +66,12 @@
   "Hammer": {"type": "Axe", "rank": "C", "durability": 15, "might": 13, "acc": 60, "crit": 0, "range": "1", "price": 800, "weight": 17, "effective": ["Armored"], "exp": 2},
   "Poleax": {"type": "Axe", "rank": "C", "durability": 15, "might": 10, "acc": 65, "crit": 0, "range": "1", "price": 800, "weight": 15, "effective": ["Cavalry"], "exp": 2},
   "Killer Axe": {"type": "Axe", "rank": "C", "durability": 20, "might": 10, "acc": 75, "crit": 30, "range": "1", "price": 1520, "weight": 12, "exp": 2},
+  "Bolt Axe": {"type": "Axe", "rank": "C", "durability": 20, "might": 10, "acc": 70, "crit": 0, "range": "1-2", "price": 5000, "weight": 12, "magical": "Anima", "effect": "Magical/Anima", "exp": 2},
   "Swordreaver": {"type": "Axe", "rank": "B", "durability": 15, "might": 12, "acc": 75, "crit": 5, "range": "1", "price": 1600, "weight": 12, "effect": "Reverses Triangle +Doubles Weapon Triangle", "exp": 2},
   "Silver Axe": {"type": "Axe", "rank": "B", "durability": 20, "might": 14, "acc": 70, "crit": 0, "range": "1", "price": 1440, "weight": 14, "exp": 2},
   "Tomahawk": {"type": "Axe", "rank": "B", "durability": 15, "might": 15, "acc": 65, "crit": 0, "range": "1-2", "price": 6000, "weight": 17, "exp": 2},
   "Brave Axe": {"type": "Axe", "rank": "A", "durability": 20, "might": 11, "acc": 80, "crit": 0, "range": "1", "price": 2640, "weight": 13, "effect": "Brave Eff", "exp": 1},
+  "Morphos Axe": {"type": "Axe", "rank": "PRF", "durability": null, "might": 16, "acc": 75, "crit": 10, "range": "1-2", "sellable": false, "weight": 11, "exp": 0},
 
   "Lance": {"type": "Lance", "rank": "E", "durability": null, "might": 2, "acc": 95, "crit": 0, "range": "1", "price": 10, "weight": 3, "exp": 1},
   "Bronze Lance": {"type": "Lance", "rank": "E", "durability": 40, "might": 4, "acc": 90, "crit": 0, "range": "1", "price": 450, "weight": 6, "exp": 1},
@@ -76,10 +82,12 @@
   "Heavy Spear": {"type": "Lance", "rank": "C", "durability": 15, "might": 9, "acc": 80, "crit": 0, "range": "1", "price": 1200, "weight": 18, "effective": ["Armored"], "exp": 2},
   "Ridersbane": {"type": "Lance", "rank": "C", "durability": 15, "might": 10, "acc": 65, "crit": 0, "range": "1", "price": 1200, "weight": 15, "effective": ["Cavalry"], "exp": 2},
   "Killer Lance": {"type": "Lance", "rank": "C", "durability": 20, "might": 9, "acc": 80, "crit": 30, "range": "1", "price": 2100, "weight": 10, "exp": 2},
+  "Flame Lance": {"type": "Lance", "rank": "C", "durability": 20, "might": 10, "acc": 70, "crit": 0, "range": "1-2", "price": 7500, "weight": 12, "magical": "Anima", "effect": "Magical/Anima", "exp": 2},
   "Axereaver": {"type": "Lance", "rank": "B", "durability": 15, "might": 11, "acc": 80, "crit": 5, "range": "1", "price": 2400, "weight": 11, "effect": "Reverses Triangle +Doubles Weapon Triangle", "exp": 2},
   "Silver Lance": {"type": "Lance", "rank": "B", "durability": 20, "might": 13, "acc": 80, "crit": 0, "range": "1", "price": 2160, "weight": 12, "exp": 2},
   "Spear": {"type": "Lance", "rank": "B", "durability": 15, "might": 13, "acc": 60, "crit": 5, "range": "1-2", "price": 5000, "weight": 16, "exp": 2},
   "Brave Lance": {"type": "Lance", "rank": "A", "durability": 20, "might": 10, "acc": 85, "crit": 0, "range": "1", "price": 2960, "weight": 11, "effect": "Brave Eff", "exp": 1},
+  "Morphos Lance": {"type": "Lance", "rank": "PRF", "durability": null, "might": 15, "acc": 80, "crit": 10, "range": "1-2", "sellable": false, "weight": 9, "exp": 0},
 
   "Bow": {"type": "Bow", "rank": "E", "durability": null, "might": 1, "acc": 85, "crit": 0, "range": "2", "price": 10, "weight": 1, "effective": ["Flier"], "exp": 1},
   "Bronze Bow": {"type": "Bow", "rank": "E", "durability": 40, "might": 3, "acc": 80, "crit": 0, "range": "2", "price": 400, "weight": 4, "effective": ["Flier"], "exp": 1},
@@ -88,9 +96,11 @@
   "Iron Longbow": {"type": "Bow", "rank": "D", "durability": 20, "might": 8, "acc": 65, "crit": 0, "range": "2-3", "price": 2000, "weight": 15, "effective": ["Flier"], "exp": 1},
   "Steel Bow": {"type": "Bow", "rank": "C", "durability": 30, "might": 10, "acc": 80, "crit": 0, "range": "2", "price": 1050, "weight": 10, "effective": ["Flier"], "exp": 2},
   "Killer Bow": {"type": "Bow", "rank": "C", "durability": 20, "might": 8, "acc": 80, "crit": 30, "range": "2", "price": 2190, "weight": 9, "effective": ["Flier"], "exp": 2},
+  "Radiant Bow": {"type": "Bow", "rank": "C", "durability": 20, "might": 9, "acc": 75, "crit": 0, "range": "2", "price": 5000, "weight": 10, "magical": "Light", "effect": "Magical/Light", "exp": 2},
   "Silver Bow": {"type": "Bow", "rank": "B", "durability": 20, "might": 15, "acc": 75, "crit": 0, "range": "2", "price": 2250, "weight": 9, "effective": ["Flier"], "exp": 2},
   "Steel Longbow": {"type": "Bow", "rank": "B", "durability": 15, "might": 12, "acc": 60, "crit": 0, "range": "2-3", "price": 4000, "weight": 18, "effective": ["Flier"], "exp": 2},
   "Brave Bow": {"type": "Bow", "rank": "A", "durability": 20, "might": 9, "acc": 85, "crit": 0, "range": "2", "price": 3750, "weight": 10, "effective": ["Flier"], "effect": "Brave Eff", "exp": 1},
+  "Morphos Bow": {"type": "Bow", "rank": "PRF", "durability": null, "might": 14, "acc": 75, "crit": 10, "range": "1-2", "sellable": false, "weight": 10, "effective": ["Flier"], "exp": 0},
 
   "Surge": {"type": "Anima", "rank": "E", "durability": null, "might": 2, "acc": 95, "crit": 0, "range": "1-2", "price": 10, "weight": 0, "exp": 1},
   "Fire": {"type": "Anima", "rank": "E", "durability": 40, "might": 5, "acc": 90, "crit": 0, "range": "1-2", "price": 600, "weight": 3, "exp": 1},
@@ -100,6 +110,7 @@
   "Thoron": {"type": "Anima", "rank": "B", "durability": 15, "might": 11, "acc": 65, "crit": 0, "range": "1-2", "price": 2750, "weight": 14, "exp": 2},
   "Excalibur": {"type": "Anima", "rank": "B", "durability": 15, "might": 9, "acc": 75, "crit": 15, "range": "1-2", "price": 3000, "weight": 6, "effective": ["Flier"], "exp": 2},
   "Fimbulvetr": {"type": "Anima", "rank": "A", "durability": 15, "might": 12, "acc": 70, "crit": 0, "range": "1-2", "price": 3720, "weight": 8, "exp": 3},
+  "Morphos Fire": {"type": "Anima", "rank": "PRF", "durability": null, "might": 10, "acc": 80, "crit": 5, "range": "1-2", "sellable": false, "weight": 6, "exp": 0},
 
   "Spark": {"type": "Light", "rank": "E", "durability": null, "might": 1, "acc": 100, "crit": 0, "range": "1-2", "price": 10, "weight": 3, "exp": 1},
   "Light": {"type": "Light", "rank": "E", "durability": 40, "might": 4, "acc": 95, "crit": 0, "range": "1-2", "price": 700, "weight": 6, "exp": 1},
@@ -107,13 +118,15 @@
   "Divine": {"type": "Light", "rank": "C", "durability": 30, "might": 8, "acc": 80, "crit": 5, "range": "1-2", "price": 2100, "weight": 12, "exp": 2},
   "Aura": {"type": "Light", "rank": "B", "durability": 20, "might": 12, "acc": 75, "crit": 0, "range": "1-2", "price": 3150, "weight": 15, "exp": 2},
   "Valaura": {"type": "Light", "rank": "A", "durability": 15, "might": 10, "acc": 70, "crit": 0, "range": "1-2", "price": 4620, "weight": 12, "effect": "Poisonous", "exp": 3},
+  "Morphos Light": {"type": "Light", "rank": "PRF", "durability": null, "might": 9, "acc": 85, "crit": 5, "range": "1-2", "sellable": false, "weight": 5, "exp": 0},
 
   "Worm": {"type": "Dark", "rank": "E", "durability": null, "might": 3, "acc": 90, "crit": 0, "range": "1-2", "price": 10, "weight": 5, "exp": 1},
   "Flux": {"type": "Dark", "rank": "E", "durability": 40, "might": 6, "acc": 85, "crit": 0, "range": "1-2", "price": 800, "weight": 8, "exp": 1},
   "Miasma": {"type": "Dark", "rank": "D", "durability": 35, "might": 8, "acc": 80, "crit": 0, "range": "1-2", "price": 1440, "weight": 10, "exp": 1},
   "Nosferatu": {"type": "Dark", "rank": "C", "durability": 30, "might": 10, "acc": 70, "crit": 0, "range": "1-2", "price": 2400, "weight": 14, "effect": "Drains HP into caster.", "exp": 2},
   "Luna": {"type": "Dark", "rank": "B", "durability": 20, "might": 8, "acc": 75, "crit": 15, "range": "1-2", "price": 3600, "weight": 12, "effect": "Ignores Resistance.", "exp": 2},
-  "Fenrir": {"type": "Dark", "rank": "A", "durability": 15, "might": 14, "acc": 70, "crit": 0, "range": "1-2", "price": 5280, "weight": 14, "exp": 3}
+  "Fenrir": {"type": "Dark", "rank": "A", "durability": 15, "might": 14, "acc": 70, "crit": 0, "range": "1-2", "price": 5280, "weight": 14, "exp": 3},
+  "Morphos Flux": {"type": "Dark", "rank": "PRF", "durability": null, "might": 11, "acc": 75, "crit": 5, "range": "1-2", "sellable": false, "weight": 8, "exp": 0}
 }
 </script>
 
