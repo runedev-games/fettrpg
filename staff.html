@@ -80,6 +80,9 @@
       return (promo ? promo.weapons : c.weapons).includes("Staff");
     }
 
+    // support EXP from using a staff: 2, except Fortify, which gives none
+    const supportExp = (name) => (name === "Fortify" ? 0 : 2);
+
     // "5 + Magic + 2d5" -> flat 5, 2 dice with 5 sides. Range: "RNG = Magic / 2" or a fixed "1 RNG".
     function parseStaff(effect) {
       const m = effect.match(/(\d+)\s*\+\s*Magic\s*\+\s*(\d*)d(\d+)/i);
@@ -127,7 +130,7 @@
          <div>Range: ${range}${f.all ? " (heals all allies within range)" : ""}</div>
          <div><b>${esc(u.name)}</b> earns <b>${exp} EXP</b>${u.promoted ? ` <small>(${s.useExp} reduced 25% for a promoted class)</small>` : ""}</div>
          <div>Staff rank EXP <b>+${s.exp}</b></div>
-         <div>Support <b>+2</b></div>`;
+         <div>Support <b>+${supportExp(name)}</b></div>`;
       busy = false; showWho();
     }
 
