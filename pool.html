@@ -52,7 +52,6 @@
 
   <h2>Treasure weapons</h2>
   <div id="ttypes"></div>
-  <label>Rank <select id="trank"></select></label>
   <button id="troll" disabled>Roll treasure weapon</button> <span id="tcount"></span>
   <div id="tnote" style="opacity:.7;font-size:.85rem;margin-top:.2rem"></div>
   <div id="pools"></div>
@@ -76,14 +75,17 @@
     const WTYPES = ["Sword", "Axe", "Lance", "Bow", "Anima", "Light", "Dark", "Staff"];
 
     // ---- weapon selectors: up to 5 types and one rank ----
-    // Treasure weapons are someone's own weapon: the name has a possessive, like "Alder's Blade". They get their own pool and are left out of the regular one.
-    const isTreasure = (name) => /[\u2019']s\s/.test(name);
-    function makeSelector(p, title, wanted) {                          // p is the id prefix, wanted(name) says which names belong in this pool
+    // Treasure weapons are someone's own: an apostrophe anywhere in the name, like "Alder's Blade". They get their own pool and are left out of the regular one.
+    const isTreasure = (name) => /['\u2019]/.test(name);
+    // p is the id prefix and wanted(name) says which names belong in this pool. Regular weapons also pick a rank and skip infinite-use weapons;
+    // treasure weapons ignore rank and are just rolled by weapon type.
+    function makeSelector(p, title, wanted, useRank) {
       const picked = () => [...document.querySelectorAll(`#${p}types input:checked`)].map((i) => i.dataset.t);
       const entries = () => {
-        const types = picked(), r = $(`${p}rank`).value;
-        const w = Object.entries(DATA.W).filter(([n, x]) => wanted(n) && types.includes(x.type) && x.rank === r && x.durability != null).map(([name]) => ({ name }));   // no infinite-use weapons
-        const st = types.includes("Staff") ? Object.entries(DATA.I).filter(([n, x]) => wanted(n) && x.type === "Staff" && x.rank === r).map(([name]) => ({ name })) : [];
+        const types = picked(), r = useRank ? $(`${p}rank`).value : null;
+        const ok = (x) => (!useRank || (x.rank === r && x.durability != null));
+        const w = Object.entries(DATA.W).filter(([n, x]) => wanted(n) && types.includes(x.type) && ok(x)).map(([name]) => ({ name }));
+        const st = types.includes("Staff") ? Object.entries(DATA.I).filter(([n, x]) => wanted(n) && x.type === "Staff" && (!useRank || x.rank === r)).map(([name]) => ({ name })) : [];
         return [...w, ...st];
       };
       const update = () => {
@@ -93,25 +95,27 @@
       };
       const init = () => {
         $(`${p}types`).innerHTML = WTYPES.map((t) => `<label style="margin-right:.8rem"><input type="checkbox" data-t="${t}"> ${t}</label>`).join("");
-        $(`${p}rank`).innerHTML = RANKS.map((r) => `<option>${r}</option>`).join("");
         $(`${p}types`).addEventListener("change", (e) => {
           if (picked().length > 5) { e.target.checked = false; $("msg").textContent = "Up to 5 weapon types at a time."; } else $("msg").textContent = "";
           update();
         });
-        $(`${p}rank`).addEventListener("change", update);
-        $(`${p}roll`).onclick = () => rollPool({ label: `${title} ${$(`${p}rank`).value}: ${picked().join(", ")}`, entries: entries() });
+        if (useRank) {
+          $(`${p}rank`).innerHTML = RANKS.map((r) => `<option>${r}</option>`).join("");
+          $(`${p}rank`).addEventListener("change", update);
+        }
+        $(`${p}roll`).onclick = () => rollPool({ label: `${title}${useRank ? " " + $(`${p}rank`).value : ""}: ${picked().join(", ")}`, entries: entries() });
         update();
       };
       return { init, update, entries };
     }
-    const selW = makeSelector("w", "Weapons", (n) => !isTreasure(n));
-    const selT = makeSelector("t", "Treasure", isTreasure);
+    const selW = makeSelector("w", "Weapons", (n) => !isTreasure(n), true);
+    const selT = makeSelector("t", "Treasure", isTreasure, false);
     function initWeapons() {
       selW.init(); selT.init();
       const total = Object.keys(DATA.W).concat(Object.entries(DATA.I).filter(([, x]) => x.type === "Staff").map(([n]) => n)).filter(isTreasure).length;
       $("tnote").textContent = total
-        ? `${total} treasure weapon${total === 1 ? "" : "s"} found. A name with 's, like "Alder's Blade", marks one. Same rules as above: up to 5 types and one rank.`
-        : 'No treasure weapons in data.html yet. A name with \'s, like "Alder\'s Blade", marks one, and it will show up here once it exists.';
+        ? `${total} treasure weapon${total === 1 ? "" : "s"} found. A name with an apostrophe, like "Alder's Blade", marks one. Pick up to 5 types; rank doesn't matter here.`
+        : 'No treasure weapons in data.html yet. A name with an apostrophe, like "Alder\'s Blade", marks one, and it will show up here once it exists.';
     }
     const history = [];
 
