@@ -48,7 +48,13 @@
   <div id="wtypes"></div>
   <label>Rank <select id="wrank"></select></label>
   <button id="wroll" disabled>Roll weapon</button> <span id="wcount"></span>
-  <div style="opacity:.7;font-size:.85rem;margin-top:.2rem">Pick up to 5 weapon types (staves included) and one rank. Infinite-use weapons and Cards are never rolled.</div>
+  <div style="opacity:.7;font-size:.85rem;margin-top:.2rem">Pick up to 5 weapon types (staves included) and one rank. Infinite-use weapons, Cards and treasure weapons are never rolled here.</div>
+
+  <h2>Treasure weapons</h2>
+  <div id="ttypes"></div>
+  <label>Rank <select id="trank"></select></label>
+  <button id="troll" disabled>Roll treasure weapon</button> <span id="tcount"></span>
+  <div id="tnote" style="opacity:.7;font-size:.85rem;margin-top:.2rem"></div>
   <div id="pools"></div>
   <h2>Recent rolls</h2>
   <div id="hist"><span style="opacity:.6">None yet</span></div>
@@ -69,29 +75,43 @@
     let DATA = { W: {}, I: {} };
     const WTYPES = ["Sword", "Axe", "Lance", "Bow", "Anima", "Light", "Dark", "Staff"];
 
-    // ---- weapon selector: up to 5 types and one rank ----
-    const picked = () => [...document.querySelectorAll("#wtypes input:checked")].map((i) => i.dataset.t);
-    function weaponEntries() {
-      const types = picked(), r = $("wrank").value;
-      const w = Object.entries(DATA.W).filter(([, x]) => types.includes(x.type) && x.rank === r && x.durability != null).map(([name]) => ({ name }));   // no infinite-use weapons
-      const s = types.includes("Staff") ? Object.entries(DATA.I).filter(([, x]) => x.type === "Staff" && x.rank === r).map(([name]) => ({ name })) : [];
-      return [...w, ...s];
+    // ---- weapon selectors: up to 5 types and one rank ----
+    // Treasure weapons are someone's own weapon: the name has a possessive, like "Alder's Blade". They get their own pool and are left out of the regular one.
+    const isTreasure = (name) => /[\u2019']s\s/.test(name);
+    function makeSelector(p, title, wanted) {                          // p is the id prefix, wanted(name) says which names belong in this pool
+      const picked = () => [...document.querySelectorAll(`#${p}types input:checked`)].map((i) => i.dataset.t);
+      const entries = () => {
+        const types = picked(), r = $(`${p}rank`).value;
+        const w = Object.entries(DATA.W).filter(([n, x]) => wanted(n) && types.includes(x.type) && x.rank === r && x.durability != null).map(([name]) => ({ name }));   // no infinite-use weapons
+        const st = types.includes("Staff") ? Object.entries(DATA.I).filter(([n, x]) => wanted(n) && x.type === "Staff" && x.rank === r).map(([name]) => ({ name })) : [];
+        return [...w, ...st];
+      };
+      const update = () => {
+        const n = entries().length;
+        $(`${p}count`).textContent = picked().length ? `${n} possible` : "Pick a type";
+        $(`${p}roll`).disabled = !n;
+      };
+      const init = () => {
+        $(`${p}types`).innerHTML = WTYPES.map((t) => `<label style="margin-right:.8rem"><input type="checkbox" data-t="${t}"> ${t}</label>`).join("");
+        $(`${p}rank`).innerHTML = RANKS.map((r) => `<option>${r}</option>`).join("");
+        $(`${p}types`).addEventListener("change", (e) => {
+          if (picked().length > 5) { e.target.checked = false; $("msg").textContent = "Up to 5 weapon types at a time."; } else $("msg").textContent = "";
+          update();
+        });
+        $(`${p}rank`).addEventListener("change", update);
+        $(`${p}roll`).onclick = () => rollPool({ label: `${title} ${$(`${p}rank`).value}: ${picked().join(", ")}`, entries: entries() });
+        update();
+      };
+      return { init, update, entries };
     }
-    function updateWeapons() {
-      const n = weaponEntries().length;
-      $("wcount").textContent = picked().length ? `${n} possible` : "Pick a type";
-      $("wroll").disabled = !n;
-    }
+    const selW = makeSelector("w", "Weapons", (n) => !isTreasure(n));
+    const selT = makeSelector("t", "Treasure", isTreasure);
     function initWeapons() {
-      $("wtypes").innerHTML = WTYPES.map((t) => `<label style="margin-right:.8rem"><input type="checkbox" data-t="${t}"> ${t}</label>`).join("");
-      $("wrank").innerHTML = RANKS.map((r) => `<option>${r}</option>`).join("");
-      $("wtypes").addEventListener("change", (e) => {
-        if (picked().length > 5) { e.target.checked = false; $("msg").textContent = "Up to 5 weapon types at a time."; } else $("msg").textContent = "";
-        updateWeapons();
-      });
-      $("wrank").addEventListener("change", updateWeapons);
-      $("wroll").onclick = () => rollPool({ label: `Weapons ${$("wrank").value}: ${picked().join(", ")}`, entries: weaponEntries() });
-      updateWeapons();
+      selW.init(); selT.init();
+      const total = Object.keys(DATA.W).concat(Object.entries(DATA.I).filter(([, x]) => x.type === "Staff").map(([n]) => n)).filter(isTreasure).length;
+      $("tnote").textContent = total
+        ? `${total} treasure weapon${total === 1 ? "" : "s"} found. A name with 's, like "Alder's Blade", marks one. Same rules as above: up to 5 types and one rank.`
+        : 'No treasure weapons in data.html yet. A name with \'s, like "Alder\'s Blade", marks one, and it will show up here once it exists.';
     }
     const history = [];
 
