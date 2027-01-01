@@ -76,7 +76,7 @@
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const clean = (s) => s.replace(/\s+/g, " ").trim();
     const BOND_BONUS = { None: 0, C: 5, B: 10, A: 15 };       // added to Luck% for the lower boost
-    const BOND_EXP = { None: 4, C: 6, B: 8, A: 10 };          // Training EXP by bond
+    const BOND_EXP = { None: 3, C: 4, B: 5, A: 6 };          // Training EXP by bond
     const BOND_DICE = { None: 0, C: 1, B: 2, A: 3 };          // Stat Roll dice by bond
     const MENTOR_PLUS = [0, 1, 2];                            // Mentoring: nothing, Great (+1 to every listed weapon rank), Perfect (+2)
     const TRAIN_MULT = [1, 1.5, 2];                           // Training: nothing, Great (x1.5 EXP), Perfect (x2 EXP)
