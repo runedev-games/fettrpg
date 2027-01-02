@@ -90,7 +90,7 @@
     // faster than the target = 100%, equal Spd = 92%, then 8% less for every point the target is above, never below 0%
     function chance(thiefSpd, targetSpd) {
       if (thiefSpd > targetSpd) return 100;
-      return Math.max(0, 92 - 8 * (targetSpd - thiefSpd));
+      return Math.max(0, 88 - 12 * (targetSpd - thiefSpd));
     }
 
     function refresh() {
