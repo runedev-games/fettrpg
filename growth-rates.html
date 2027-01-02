@@ -57,7 +57,7 @@
   <div class="expsec">
     <h2>Add EXP</h2>
     <div style="font-size:.9rem;opacity:.8">Paste a level code like <code>Alder | Mercenary | 5 | 12/26</code> (name, class, level, current/max EXP), or a normal character code and its EXP counts as 0.
-      EXP to level up is 10 at Lv 1, +4 for every level after that. A promoted class counts as 20 + its level.</div>
+      EXP to level up is 10 at Lv 1, +6 for every level after that. A promoted class counts as 20 + its level.</div>
     <textarea id="lvcode" placeholder="Alder | Mercenary | 5 | 12/26"></textarea>
     <div class="line">
       <select id="lvpick"><option value="">Load a unit from the list...</option></select>
@@ -240,7 +240,7 @@
 
     // ---- Add EXP section ----
     const cl = (s) => s.replace(/\s+/g, " ").trim();
-    const expNeed = (eff) => 10 + 4 * (eff - 1);                       // EXP from this level to the next: 10 at Lv 1, then +4 per level
+    const expNeed = (eff) => 10 + 6 * (eff - 1);                       // EXP from this level to the next: 10 at Lv 1, then +4 per level
     const effLevel = (u) => (u.promoted ? 20 : 0) + u.level;           // a promoted class counts as 20 + its level
     function readLevel(text) {
       const p = text.split("|").map(cl), isExp = (t) => /^\d+\s*\/\s*\d+$/.test(t || "");
